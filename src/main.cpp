@@ -39,7 +39,7 @@ Buttons keyboard() {
 std::wstring wide(const std::string& text){int length=MultiByteToWideChar(CP_UTF8,0,text.data(),static_cast<int>(text.size()),nullptr,0);std::wstring result(length,0);if(length)MultiByteToWideChar(CP_UTF8,0,text.data(),static_cast<int>(text.size()),result.data(),length);return result;}
 void render(HWND window, const std::array<gambatte::video_pixel_t,160*144>& pixels,
             const BITMAPINFO& bitmap, bool menu, int row, int slot, bool swap, bool swapXY,
-            const std::wstring& status, const fs::path& saves, const fs::path& rom,bool skipLogo,int speedHalf,const RewardSupport& rewards,const CreationSupport& creation,const MpSupport& mp,const PartySupport& party,bool selectingSpell,const std::vector<SpellCharacter>& spellCharacters,bool characterMenu,const SpellCharacter& selectedCharacter,int alignment) {
+            const std::wstring& status, const fs::path& saves, const fs::path& rom,bool skipLogo,int speedHalf,const RewardSupport& rewards,const CreationSupport& creation,const MpSupport& mp,const PartySupport& party,bool selectingSpell,const std::vector<SpellCharacter>& spellCharacters,bool characterMenu,const SpellCharacter& selectedCharacter,SpellSupport& spells,gambatte::GB& gb) {
     RECT r; GetClientRect(window,&r);
     const LONG contentBottom=std::max(1L,r.bottom-44);
     int scale=std::max(1,static_cast<int>(std::min((r.right-r.left)/160,contentBottom/144)));
@@ -61,7 +61,19 @@ void render(HWND window, const std::array<gambatte::video_pixel_t,160*144>& pixe
             L"獲得お金 : "+(rewards.goldSupported()?L"×"+std::to_wstring(rewards.gold()):std::wstring(L"対象外（外伝1〜3・GBC版I〜III）")),
             L"作成ボーナス最大 : "+(creation.supported()?std::wstring(creation.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1〜3・GBC版）")),L"キャラクターサポート",L"MP消費なし : "+(mp.supported()?std::wstring(mp.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1）")),L"善悪混合 : "+(party.supported()?std::wstring(party.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1）")),L"迷宮マップ・移動（M / RT）",std::wstring(L"X / Y 入れ替え : ")+(swapXY?L"ON":L"OFF")};
         if(selectingSpell){lines={L"戻る"};for(const auto& character:spellCharacters)lines.push_back(std::to_wstring(character.slot+1)+L": "+wide(character.name));}
-        else if(characterMenu)lines={L"対象を選び直す",L"全呪文習得",L"属性 : "+(alignment>=0?std::wstring(L"‹ ")+std::array<const wchar_t*,3>{L"善",L"中立",L"悪"}[alignment]+L" ›":std::wstring(L"対象外"))};
+        else if(characterMenu){
+            auto choice=[](int index,const auto& labels){
+                return index>=0?std::wstring(L"‹ ")+labels[index]+L" ›":std::wstring(L"対象外");
+            };
+            const wchar_t* alignments[]={L"善",L"中立",L"悪"};
+            lines={L"対象を選び直す",L"全呪文習得",L"属性 : "+choice(spells.alignment(gb,selectedCharacter.slot),alignments)};
+            if(spells.characterTraitCount(CharacterTrait::Race)){
+                const wchar_t* races[]={L"人間",L"エルフ",L"ドワーフ",L"ノーム",L"ホビット",L"フェアリー",L"ドラコン",L"ラウルフ",L"ムーク",L"リズマン"};
+                const wchar_t* jobs[]={L"戦士",L"魔法使い",L"僧侶",L"盗賊",L"ビショップ",L"サムライ",L"ロード",L"ニンジャ",L"アルケミスト",L"バード",L"レインジャー",L"バルキリー"};
+                lines.push_back(L"種族 : "+choice(spells.characterTrait(gb,selectedCharacter.slot,CharacterTrait::Race),races));
+                lines.push_back(L"職業 : "+choice(spells.characterTrait(gb,selectedCharacter.slot,CharacterTrait::Job),jobs));
+            }
+        }
         SetTextColor(buffer,RGB(235,235,245));
         const std::wstring heading=selectingSpell?L"対象キャラクター選択":characterMenu?std::to_wstring(selectedCharacter.slot+1)+L": "+wide(selectedCharacter.name):L"GBWiz 機能メニュー";
         TextOutW(buffer,28,22,heading.c_str(),static_cast<int>(heading.size()));
@@ -75,7 +87,7 @@ void render(HWND window, const std::array<gambatte::video_pixel_t,160*144>& pixe
         auto path=saves/rom.stem(); path+=L".slot"+std::to_wstring(slot)+L".state";
         std::wstring info=fs::exists(path)?L"選択スロット : 保存済み":L"選択スロット : 空";
         SetTextColor(buffer,RGB(180,190,200)); TextOutW(buffer,28,box.bottom-90,info.c_str(),static_cast<int>(info.size()));
-        std::wstring help=characterMenu?L"上下 : 選択   左右 : 属性変更   A : 実行   B : 戻る":L"上下 : 選択   Enter / A : 決定   F1 / B : 戻る";
+        std::wstring help=characterMenu?L"上下 : 選択   左右 : 変更   A : 実行   B : 戻る":L"上下 : 選択   Enter / A : 決定   F1 / B : 戻る";
         TextOutW(buffer,28,box.bottom-42,help.c_str(),static_cast<int>(help.size()));
         SelectObject(buffer,oldFont); DeleteObject(font);
     }
@@ -291,14 +303,25 @@ int wmain(int argc, wchar_t** argv) try {
             if(pressed[Cancel]||(pressed[Confirm]&&spellRow==0)){selectingSpell=false;row=12;}
             else if(pressed[Confirm]){selectedCharacter=spellCharacters[spellRow-1];selectingSpell=false;characterMenu=true;characterRow=1;}
           }else if(characterMenu){
-            if(pressed[Up])characterRow=(characterRow+2)%3;
-            if(pressed[Down])characterRow=(characterRow+1)%3;
+            auto& spells=turbo.spells();
+            int count=spells.characterTraitCount(CharacterTrait::Race)?5:3;
+            if(pressed[Up])characterRow=(characterRow+count-1)%count;
+            if(pressed[Down])characterRow=(characterRow+1)%count;
             if(pressed[Cancel]||(pressed[Confirm]&&characterRow==0)){characterMenu=false;selectingSpell=true;}
-            else if((pressed[Confirm]&&characterRow==1)||(characterRow==2&&(pressed[Left]||pressed[Right]))){
+            else if((pressed[Confirm]&&characterRow==1)||(characterRow>=2&&(pressed[Left]||pressed[Right]))){
                 bool applied=false;
                 try{flush();const auto& target=selectedCharacter;
-                    int current=turbo.spells().alignment(*gb,target.slot);
-                    bool success=characterRow==2?(current>=0&&turbo.spells().setAlignment(*gb,target.slot,(current+(pressed[Right]?1:2))%3)):turbo.spells().learn(*gb,target.slot);
+                    auto next=[&](int current,int choices){return (current+(pressed[Right]?1:choices-1))%choices;};
+                    bool success;
+                    if(characterRow==1)success=spells.learn(*gb,target.slot);
+                    else if(characterRow==2){
+                        int current=spells.alignment(*gb,target.slot);
+                        success=current>=0&&spells.setAlignment(*gb,target.slot,next(current,3));
+                    }else{
+                        auto trait=characterRow==3?CharacterTrait::Race:CharacterTrait::Job;
+                        int current=spells.characterTrait(*gb,target.slot,trait);
+                        success=current>=0&&spells.setCharacterTrait(*gb,target.slot,trait,next(current,spells.characterTraitCount(trait)));
+                    }
                     if(success){applied=true;flush();}
                     else notice(L"戦闘中・データ更新中は実行できません。操作を終えてから選び直してください");
                 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";notice(applied?L"変更は適用済みですが通常セーブを保存できません":L"通常セーブの保存に失敗したため適用を中止しました");}
@@ -372,7 +395,7 @@ int wmain(int argc, wchar_t** argv) try {
         if(!menu&&!dungeonMap.open) {unsigned held=input.value;unsigned samples=turbo.run(held,input.value,pixels,sound);audio.push(sound.data(),samples);}
         if(std::chrono::steady_clock::now()>statusUntil) status.clear();
         auto display=pixels;if(dungeonMap.open)drawDungeonMap(dungeonMap,*gb,display);
-        render(window,display,bitmap,menu,selectingSpell?spellRow:characterMenu?characterRow:row,slot,swap,swapXY,status,saves,rom,skipLogo,speedHalf,turbo.rewards(),turbo.creation(),turbo.mp(),turbo.party(),selectingSpell,spellCharacters,characterMenu,selectedCharacter,characterMenu?turbo.spells().alignment(*gb,selectedCharacter.slot):-1);
+        render(window,display,bitmap,menu,selectingSpell?spellRow:characterMenu?characterRow:row,slot,swap,swapXY,status,saves,rom,skipLogo,speedHalf,turbo.rewards(),turbo.creation(),turbo.mp(),turbo.party(),selectingSpell,spellCharacters,characterMenu,selectedCharacter,turbo.spells(),*gb);
         deadline+=std::chrono::nanoseconds(16742706); std::this_thread::sleep_until(deadline);
         auto now=std::chrono::steady_clock::now(); if(now-lastFlush>std::chrono::seconds(10)) {
             try { flush(); } catch(const std::exception& e) { std::cerr<<e.what()<<"\n"; notice(L"通常セーブの保存に失敗しました"); } lastFlush=now;

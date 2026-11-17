@@ -100,6 +100,15 @@ extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_learnSpells(JNIEn
 extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_restoreMp(JNIEnv*,jclass,jlong h,jint slot){auto& s=get(h);return s.turbo.spells().restoreMp(*s.core,slot);}
 extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_setAlignment(JNIEnv*,jclass,jlong h,jint slot,jint alignment){auto& s=get(h);return s.turbo.spells().setAlignment(*s.core,slot,alignment);}
 extern "C" JNIEXPORT jint JNICALL Java_jp_gbwiz_NativeCore_alignment(JNIEnv*,jclass,jlong h,jint slot){auto& s=get(h);return s.turbo.spells().alignment(*s.core,slot);}
+extern "C" JNIEXPORT jint JNICALL Java_jp_gbwiz_NativeCore_characterTraitCount(JNIEnv*,jclass,jlong h,jboolean race){
+    return get(h).turbo.spells().characterTraitCount(race?CharacterTrait::Race:CharacterTrait::Job);
+}
+extern "C" JNIEXPORT jint JNICALL Java_jp_gbwiz_NativeCore_characterTrait(JNIEnv*,jclass,jlong h,jint slot,jboolean race){
+    auto& s=get(h);return s.turbo.spells().characterTrait(*s.core,slot,race?CharacterTrait::Race:CharacterTrait::Job);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_setCharacterTrait(JNIEnv*,jclass,jlong h,jint slot,jboolean race,jint value){
+    auto& s=get(h);return s.turbo.spells().setCharacterTrait(*s.core,slot,race?CharacterTrait::Race:CharacterTrait::Job,value);
+}
 extern "C" JNIEXPORT jint JNICALL Java_jp_gbwiz_NativeCore_skippedFrames(JNIEnv*,jclass,jlong h){return get(h).skippedFrames;}
 extern "C" JNIEXPORT void JNICALL Java_jp_gbwiz_NativeCore_setSkipLogo(JNIEnv*,jclass,jlong h,jboolean enabled){get(h).skipLogo=enabled;}
 extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_setSpeed(JNIEnv* env,jclass,jlong h,jint halfSpeed){try{return get(h).turbo.speed(halfSpeed);}catch(const std::exception& e){error(env,e.what());return false;}}

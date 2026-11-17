@@ -257,6 +257,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
         int row=view.menuRow;
         if(view.characterMenu){
             if(row==2&&adjust!=0&&view.characterAlignment>=0)applyAlignment((view.characterAlignment+(adjust>0?1:2))%3);
+            if(row>=3&&adjust!=0)adjustCharacterTrait(row==3,adjust);
             if(adjust==0){if(row==0)pickSpellCharacter();else if(row==1)applySpells();}
             view.invalidate();return;
         }
@@ -342,7 +343,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
         }
         if(!menuOpen)return;
         if(view.characterMenu&&(bit&2)!=0){pickSpellCharacter();view.invalidate();return;}
-        int rows=view.characterMenu?3:view.supportMenu?7:11;
+        int rows=view.characterMenu?view.characterRowCount():view.supportMenu?7:11;
         if((bit&64)!=0)view.menuRow=(view.menuRow+rows-1)%rows;
         else if((bit&128)!=0)view.menuRow=(view.menuRow+1)%rows;
         else if((bit&16)!=0)activateMenu(1);else if((bit&32)!=0)activateMenu(-1);
@@ -363,6 +364,12 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
         if(view.spellRow==0){view.spellCharacters=null;view.menuRow=4;return;}
         int selected=view.spellRow;if(spellSlots==null||selected<0||selected>=spellSlots.length)return;
         selectedCharacter=spellSlots[selected];view.characterAlignment=NativeCore.alignment(core,selectedCharacter);view.characterName=view.spellCharacters[selected];
+        view.characterRaceCount=NativeCore.characterTraitCount(core,true);
+        view.characterJobCount=NativeCore.characterTraitCount(core,false);
+        if(view.characterRaceCount>0){
+            view.characterRace=NativeCore.characterTrait(core,selectedCharacter,true);
+            view.characterJob=NativeCore.characterTrait(core,selectedCharacter,false);
+        }
         view.spellCharacters=null;view.characterMenu=true;view.menuRow=1;
     }
     private void applySpells(){
@@ -377,6 +384,21 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
         try{flush();}catch(Exception e){message("通常セーブの保存に失敗したため適用を中止しました");return;}
         if(!NativeCore.setAlignment(core,selectedCharacter,alignment)){message("未対応版・戦闘中・データ更新中は属性を変更できません。操作を終えてから選び直してください");return;}
         view.characterAlignment=NativeCore.alignment(core,selectedCharacter);
+        try{flush();}
+        catch(Exception e){message("変更済みですが通常セーブを保存できません。再度保存してください");}
+    }
+    private void adjustCharacterTrait(boolean race,int direction){
+        if(core==0||selectedCharacter<0)return;
+        int current=race?view.characterRace:view.characterJob;
+        int count=race?view.characterRaceCount:view.characterJobCount;
+        if(current<0||count==0)return;
+        int next=(current+(direction>0?1:count-1))%count;
+        try{flush();}catch(Exception e){message("通常セーブの保存に失敗したため適用を中止しました");return;}
+        if(!NativeCore.setCharacterTrait(core,selectedCharacter,race,next)){
+            message("戦闘中やデータ更新中は変更できません。操作を終えてから選び直してください");
+            return;
+        }
+        if(race)view.characterRace=next;else view.characterJob=next;
         try{flush();}
         catch(Exception e){message("変更済みですが通常セーブを保存できません。再度保存してください");}
     }

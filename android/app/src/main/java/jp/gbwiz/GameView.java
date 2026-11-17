@@ -20,8 +20,12 @@ final class GameView extends View {
     int buttons,menuRow,slot=1,speedHalf=2;
     boolean menu,swap,swapXY,skipLogo=true,mapMode;
     boolean supportMenu,rewardSupported,goldRewardSupported;
+    private static final String[] RACES={"人間","エルフ","ドワーフ","ノーム","ホビット","フェアリー","ドラコン","ラウルフ","ムーク","リズマン"};
+    private static final String[] JOBS={"戦士","魔法使い","僧侶","盗賊","ビショップ","サムライ","ロード","ニンジャ","アルケミスト","バード","レインジャー","バルキリー"};
+    private static final String[] ALIGNMENTS={"善","中立","悪"};
     boolean characterMenu;
-    int characterAlignment=-1;
+    int characterRaceCount,characterJobCount;
+    int characterAlignment=-1,characterRace=-1,characterJob=-1;
     String characterName="";
     boolean bonusSupported,maxBonus,mpSupported,noMpCost,partySupported,mixedParty;
     int experienceMultiplier=1,goldMultiplier=1;
@@ -32,6 +36,19 @@ final class GameView extends View {
     int browserRow;
     private RectF menuBox;
     private float rowTop,rowHeight;
+    int characterRowCount(){return characterRaceCount>0?5:3;}
+    private static String choice(int index,String[] labels){return index>=0?"‹ "+labels[index]+" ›":"対象外";}
+    private String[] characterRows(){
+        String[] rows=new String[characterRowCount()];
+        rows[0]="対象を選び直す";
+        rows[1]="全呪文習得";
+        rows[2]="属性   "+choice(characterAlignment,ALIGNMENTS);
+        if(characterRaceCount>0){
+            rows[3]="種族   "+choice(characterRace,RACES);
+            rows[4]="職業   "+choice(characterJob,JOBS);
+        }
+        return rows;
+    }
     GameView(Context context,Actions actions) {super(context);this.actions=actions;setFocusable(true);setContentDescription("GBWiz ゲーム画面とタッチコントローラー");}
     void frame(int[] pixels) {frame.setPixels(pixels,0,160,0,0,160,144);invalidate();}
     void clearInput() {if(active!=0)blocked=true;active=buttons=0;invalidate();}
@@ -66,11 +83,11 @@ final class GameView extends View {
         paint.setColor(0xff080c12);c.drawRect(menuBox,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);paint.setColor(0xffaab8c8);c.drawRect(menuBox,paint);paint.setStyle(Paint.Style.FILL);
         String[] items=browserItems!=null?browserItems:spellCharacters;
-        int visibleRows=items!=null?7:characterMenu?3:supportMenu?7:11;
+        int visibleRows=items!=null?7:characterMenu?characterRowCount():supportMenu?7:11;
         float header=menuBox.height()*.13f;rowHeight=menuBox.height()*.735f/visibleRows;rowTop=menuBox.top+header;
         menuText(c,browserItems!=null?"ROM選択":spellCharacters!=null?"対象キャラクター選択":characterMenu?characterName:supportMenu?"サポート":"機能メニュー",new RectF(menuBox.left,menuBox.top,menuBox.right,rowTop),0xfff0f2f5,header*.46f);
         String speed=speedHalf%2==0?Integer.toString(speedHalf/2):"1.5";
-        String[] rows=items!=null?items:characterMenu?new String[]{"対象を選び直す","全呪文習得","属性   "+(characterAlignment>=0?"‹ "+new String[]{"善","中立","悪"}[characterAlignment]+" ›":"対象外")}:supportMenu?new String[]{"戻る","獲得経験値   "+(rewardSupported?"‹ ×"+experienceMultiplier+" ›":"対象外"),"獲得お金   "+(goldRewardSupported?"‹ ×"+goldMultiplier+" ›":"対象外"),"作成ボーナス最大   "+(bonusSupported?"‹ "+(maxBonus?"ON":"OFF")+" ›":"対象外"),"キャラクターを選択","MP消費なし   "+(mpSupported?"‹ "+(noMpCost?"ON":"OFF")+" ›":"対象外"),"善悪混合   "+(partySupported?"‹ "+(mixedParty?"ON":"OFF")+" ›":"対象外")}:new String[]{"再開","スロット   ‹  "+slot+" / 5  ›","ステート保存","ステート読込","A / B 入替   ‹  "+(swap?"ON":"OFF")+"  ›","ROM選択","リセット","ロゴスキップ   ‹  "+(skipLogo?"ON":"OFF")+"  ›","速度   ‹  "+speed+"倍  ›  音声1倍","サポート","X / Y 入替   ‹  "+(swapXY?"ON":"OFF")+"  ›"};
+        String[] rows=items!=null?items:characterMenu?characterRows():supportMenu?new String[]{"戻る","獲得経験値   "+(rewardSupported?"‹ ×"+experienceMultiplier+" ›":"対象外"),"獲得お金   "+(goldRewardSupported?"‹ ×"+goldMultiplier+" ›":"対象外"),"作成ボーナス最大   "+(bonusSupported?"‹ "+(maxBonus?"ON":"OFF")+" ›":"対象外"),"キャラクターを選択","MP消費なし   "+(mpSupported?"‹ "+(noMpCost?"ON":"OFF")+" ›":"対象外"),"善悪混合   "+(partySupported?"‹ "+(mixedParty?"ON":"OFF")+" ›":"対象外")}:new String[]{"再開","スロット   ‹  "+slot+" / 5  ›","ステート保存","ステート読込","A / B 入替   ‹  "+(swap?"ON":"OFF")+"  ›","ROM選択","リセット","ロゴスキップ   ‹  "+(skipLogo?"ON":"OFF")+"  ›","速度   ‹  "+speed+"倍  ›  音声1倍","サポート","X / Y 入替   ‹  "+(swapXY?"ON":"OFF")+"  ›"};
         int selected=browserItems!=null?browserRow:spellCharacters!=null?spellRow:menuRow,first=items!=null?(selected/7)*7:0;
         // Use the main menu's font size in every submenu. Row spacing may
         // grow for shorter lists, but font size never depends on row count,
@@ -81,7 +98,7 @@ final class GameView extends View {
             if(first+i==selected){paint.setColor(0xff2c3c51);c.drawRect(r,paint);}
             menuText(c,(first+i==selected?"›  ":"")+rows[first+i],r,first+i==selected?0xffffdc83:0xffe0e6ee,itemTextSize);
         }
-        menuText(c,spellCharacters!=null?"上下:選択  A:決定  B:戻る":characterMenu?"上下:選択  左右:属性変更  A:実行  B:戻る":navigationHint,new RectF(menuBox.left,rowTop+visibleRows*rowHeight,menuBox.right,menuBox.bottom),0xffa7b4c5,menuBox.height()*.135f*.3f);
+        menuText(c,spellCharacters!=null?"上下:選択  A:決定  B:戻る":characterMenu?"上下:選択  左右:変更  A:実行  B:戻る":navigationHint,new RectF(menuBox.left,rowTop+visibleRows*rowHeight,menuBox.right,menuBox.bottom),0xffa7b4c5,menuBox.height()*.135f*.3f);
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
         if(layout==null)return true;
@@ -91,8 +108,8 @@ final class GameView extends View {
         if((menu||browserItems!=null||spellCharacters!=null)&&type==MotionEvent.ACTION_DOWN&&menuBox!=null&&menuBox.contains(event.getX(),event.getY())) {
             int row=(int)((event.getY()-rowTop)/rowHeight);
             String[] items=browserItems!=null?browserItems:spellCharacters;
-            if(event.getY()>=rowTop&&row>=0&&row<(items!=null?7:characterMenu?3:supportMenu?7:11)) {
-                int adjust=items==null&&(characterMenu?row==2:supportMenu?((row>=1&&row<=3)||row==5||row==6):(row==1||row==4||row==7||row==8||row==10))?(event.getX()<menuBox.centerX()?-1:1):0;
+            if(event.getY()>=rowTop&&row>=0&&row<(items!=null?7:characterMenu?characterRowCount():supportMenu?7:11)) {
+                int adjust=items==null&&(characterMenu?row>=2:supportMenu?((row>=1&&row<=3)||row==5||row==6):(row==1||row==4||row==7||row==8||row==10))?(event.getX()<menuBox.centerX()?-1:1):0;
                 int selected=browserItems!=null?browserRow:spellRow,index=items==null?row:(selected/7)*7+row;
                 if(items==null||index<items.length)actions.menuItem(index,adjust);blocked=true;
             }

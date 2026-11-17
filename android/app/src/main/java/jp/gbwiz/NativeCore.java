@@ -19,6 +19,9 @@ final class NativeCore {
     static native boolean learnSpells(long core,int slot);
     static native boolean setAlignment(long core,int slot,int alignment);
     static native int alignment(long core,int slot);
+    static native int characterTraitCount(long core,boolean race);
+    static native int characterTrait(long core,int slot,boolean race);
+    static native boolean setCharacterTrait(long core,int slot,boolean race,int value);
     static native boolean mpSupported(long core);
     static native boolean setNoMpCost(long core,boolean enabled);
     static native boolean noMpCost(long core);

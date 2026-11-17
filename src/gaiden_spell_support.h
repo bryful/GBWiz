@@ -59,10 +59,27 @@ public:
             &&match(third?0x4315:0x40ad,{0x9e,0xde,0xfd,0x20,0x20,0,0xe1,0x8d,0x93,0xf8,0xe2,0,0x91,0x98,0x20,0x20,0x20,0})
             &&match(third?0x71d:0x79b,{0xfa,lo(count),hi(count),0xb7,0xc8,0xaf,0x21,lo(party),hi(party),0xf5,0xe5,0xcd,lo(loader),hi(loader),0xfa,lo(attribute),hi(attribute),0x5f,0xcb,0x0b,0xcb,0x0b,0xe1,0x7e,0xe6,0x3f,0xb3,0x22});
     }
+    static bool recognizesTraits(const std::vector<char>& rom,GameId id){
+        if(rom.size()<0x21285)return false;
+        auto match=[&](size_t at,std::initializer_list<unsigned char> bytes){
+            return std::equal(bytes.begin(),bytes.end(),reinterpret_cast<const unsigned char*>(rom.data()+at));
+        };
+        if(id==GameId::Gaiden2)
+            return match(0x20ce4,{0x3e,5,0xcd,0x59,0x1b,0xcd,0x9b,0x1c,0xea,0x1b,0xd0,0xcd,0xf4,0x24})
+                &&match(0x20e01,{0x3e,8,0xcd,0x59,0x1b,0xcd,0x9b,0x1c,0xea,0x1c,0xd0,0xcd,0xfd,0x24});
+        return id==GameId::Gaiden3
+            &&match(0x2114b,{0x3e,10,0xcd,0xdf,0x18,0xcd,0x72,0x1a,0xea,0x27,0xcb,0xcd,0x43,0x23})
+            &&match(0x21274,{0x3e,8,0xcd,0xdf,0x18,0xcd,0x72,0x1a,0xcd,0x4f,0x14,0xea,0x28,0xcb,0xcd,0x55,0x23})
+            &&match(0x1802,{0xa2,0x42,0xa8,0x42,0xae,0x42,0xb4,0x42,0xba,0x42,0xc0,0x42,0xc6,0x42,0xcc,0x42,0xd2,0x42,0xd8,0x42})
+            &&match(0x7626,{0x6d,0x43,0x75,0x43,0x7d,0x43,0xbd,0x43,0x85,0x43,0x8d,0x43,0x95,0x43,0x15,0x44,0x9d,0x43,0xd5,0x43,0xa5,0x43,0xe5,0x43});
+    }
     int alignment(gambatte::GB& core,unsigned slot)const{
+        return characterField(core,slot,10,3);
+    }
+    int characterField(gambatte::GB& core,unsigned slot,unsigned offset,unsigned count)const{
         if(slot>=20||!available(core))return -1;
         auto r=record(core,slot);auto saved=static_cast<const unsigned char*>(core.savedata_ptr())+p_->save+slot*128;
-        return valid(r)&&r[10]<3&&!std::memcmp(r,saved,9)?r[10]:-1;
+        return valid(r)&&r[offset]<count&&!std::memcmp(r,saved,9)?r[offset]:-1;
     }
     void attach(const std::vector<char>& rom){p_=recognizes(rom)?profile(rom):nullptr;working_=-1;resync_=true;}
     bool supported()const{return p_!=nullptr;}
@@ -104,19 +121,27 @@ private:
         if(!valid(r)||std::memcmp(r,saved,9))return false;auto work=static_cast<unsigned char*>(core.rambank0_ptr())+p_->work;
         if(working_>=0&&std::memcmp(work,identity_.data(),9))resync(core);
         if(working_==-2&&!std::memcmp(work,r,9))return false;
-        apply(r);apply(saved);if(working_==int(slot))apply(work);
+        apply(r);apply(saved);
+        if(working_==int(slot)){
+            apply(work);
+            // Race is part of the workspace identity.
+            std::copy(work,work+9,identity_.begin());
+        }
         std::copy(saved,saved+128,saved+p_->mirror);unsigned sum=checksum(saved);
         for(unsigned base:{p_->sum,p_->sum+p_->mirror}){s[base+slot*2]=sum&255;s[base+slot*2+1]=sum>>8;}
         return true;
     }
 public:
+    bool setCharacterField(gambatte::GB& core,unsigned slot,unsigned offset,unsigned value){
+        return edit(core,slot,[offset,value](unsigned char* rec){rec[offset]=static_cast<unsigned char>(value);});
+    }
     bool learn(gambatte::GB& core,unsigned slot){
         auto apply=[&](unsigned char* rec){rec[0x39]|=p_->mask;std::fill(rec+0x3a,rec+0x41,255);std::fill(rec+0x41,rec+0x4f,9);
             if(third()){rec[0x6a]|=7;std::fill(rec+0x6b,rec+0x6e,255);std::fill(rec+0x6e,rec+0x75,9);}};
         return edit(core,slot,apply);
     }
     bool setAlignment(gambatte::GB& core,unsigned slot,unsigned value){
-        if(value>2||!edit(core,slot,[value](unsigned char* rec){rec[10]=static_cast<unsigned char>(value);}))return false;
+        if(value>2||!setCharacterField(core,slot,10,value))return false;
         auto r=static_cast<unsigned char*>(core.rambank0_ptr());unsigned party=third()?0x9af:0xd29;
         for(unsigned i=0;i<std::min(unsigned(r[party-1]),6u);i++){
             auto& member=r[party+i];if(member!=255&&(member&31)==slot)member=static_cast<unsigned char>((member&63)|(value<<6));

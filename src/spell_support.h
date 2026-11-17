@@ -4,6 +4,7 @@
 #include "wizardry_name.h"
 
 struct SpellCharacter {unsigned slot;std::string name;};
+enum class CharacterTrait { Race, Job };
 class SpellSupport {
     GaidenSpellSupport extra_;
     bool supported_=false;
@@ -26,10 +27,13 @@ class SpellSupport {
     }
     static unsigned copyPc(unsigned offset){return (offset&0x3fff)+0x4002;}
     bool alignmentSupported_=false;
+    GameId traitGame_=GameId::Unknown;
     int workingSlot_=-1;
     bool resyncNeeded_=false;
     std::array<unsigned char,10> workingIdentity_{};
     static constexpr size_t roster=0x1186,saveRoster=0x17,mirror=0xe4a,recordSize=128;
+    static constexpr size_t traitOffset(CharacterTrait trait){return trait==CharacterTrait::Race?8:9;}
+    static constexpr unsigned colorTraitShift(CharacterTrait trait){return trait==CharacterTrait::Race?5:2;}
     static unsigned checksum(const unsigned char* record){
         unsigned result=0;for(unsigned i=0;i<127;i++)result+=record[i]|(unsigned(record[i+1])<<8);return result&65535;
     }
@@ -69,6 +73,18 @@ class SpellSupport {
             &&match(p->save,{0x21,0xf0,0xc0,0x11,0x11,0xa0,1,0xb2,8,0xcd,0x49,0x0d})
             &&match(p->sum,{0x21,0,0xa0,1,0xfe,0x0b,0xaf,0x57,0x7a,0x86,0x57,0x23,0x0b,0x78,0xb1,0x20,0xf7,0x7a,0xc9})
             &&match(0x8079,{0xcd,0x27,0x0b,0x18,0xbb});
+    }
+    static bool recognizesColorTraits(const std::vector<char>& rom,GameId id){
+        // Character creation writes race and job into the same byte as alignment.
+        unsigned race=id==GameId::Wizardry1?0x19286:id==GameId::Wizardry2?0x192d8:0x1927d;
+        unsigned job=race+0x116;
+        auto match=[&](size_t at,std::initializer_list<unsigned char> bytes){
+            return std::equal(bytes.begin(),bytes.end(),reinterpret_cast<const unsigned char*>(rom.data()+at));
+        };
+        return match(race,{0xfa,0x0d,0xc0,0xe6,7,0xcb,0x37,0xcb,0x27,0xea,0xac,0xc9})
+            &&match(job,{0xea,0x0f,0xc0,0xcb,0x27,0xcb,0x27,0x47,0xfa,0xac,0xc9,0xb0,0xea,0xac,0xc9})
+            &&match(0xd2d5,{1,0x0a,0,9,0x7e,0x57,0xcb,0x73,0x28,0x1f,0xcb,0x37,0xcb,0x3f,0xe6,7,0xcb,0x27})
+            &&match(0xd30f,{0x7a,0xcb,0x3f,0xcb,0x3f,0xe6,7,0xcb,0x27,0xc6,0x90});
     }
     bool colorAvailable(gambatte::GB& core)const{
         if(!core.isCgb()||core.savedata_size()!=32768)return false;
@@ -169,10 +185,45 @@ public:
         auto matches=[&](size_t at,const auto& bytes){return std::equal(std::begin(bytes),std::end(bytes),reinterpret_cast<const unsigned char*>(rom.data()+at));};
         return matches(0x16dd7,creation)&&matches(0x1b4b,display)&&matches(0x407e,labels)&&matches(0x1b61,pointers)&&matches(0x64d,party);
     }
-    void attach(const std::vector<char>& rom){extra_.attach(rom);supported_=recognizes(rom);colorProfile_=supported_?colorProfile(rom):nullptr;color_=colorProfile_!=nullptr;alignmentSupported_=recognizesAlignment(rom);workingSlot_=-1;resyncNeeded_=color_;}
+    void attach(const std::vector<char>& rom){
+        extra_.attach(rom);supported_=recognizes(rom);colorProfile_=supported_?colorProfile(rom):nullptr;
+        color_=colorProfile_!=nullptr;alignmentSupported_=recognizesAlignment(rom);
+        // The creation menus store the 5 race and 8 job choices at D10C/D10D.
+        auto matches=[&](size_t at,std::initializer_list<unsigned char> bytes){
+            return std::equal(bytes.begin(),bytes.end(),reinterpret_cast<const unsigned char*>(rom.data()+at));
+        };
+        const auto id=identifyGame(rom).id;
+        const bool first=supported_&&id==GameId::Gaiden1&&rom.size()>=0x16ed0
+            &&matches(0x16da8,{0x3e,5,0xcd,4,0x1c,0xcd,0x39,0x1d,0xea,0x0c,0xd1})
+            &&matches(0x16ec5,{0x3e,8,0xcd,4,0x1c,0xcd,0x39,0x1d,0xea,0x0d,0xd1})
+            &&matches(0x1b15,{0xfa,0x0d,0xd1,0xcd,0xf2,0x24,0xe1,0xcd,0x50,0x1c,0x23,0xe5,0xfa,0x0c,0xd1,0xcd,0xe9,0x24});
+        const bool later=extra_.supported()&&GaidenSpellSupport::recognizesTraits(rom,id);
+        traitGame_=(first||later||(color_&&recognizesColorTraits(rom,id)))?id:GameId::Unknown;
+        workingSlot_=-1;resyncNeeded_=color_;
+    }
     bool supported()const{return supported_;}
     bool learnsMaximumMp()const{return supported_;}
     bool alignmentSupported()const{return alignmentSupported_;}
+    unsigned characterTraitCount(CharacterTrait trait)const{
+        if(traitGame_==GameId::Unknown)return 0;
+        if(traitGame_==GameId::Gaiden3)return trait==CharacterTrait::Race?10:12;
+        return trait==CharacterTrait::Race?5:8;
+    }
+    int characterTrait(gambatte::GB& core,unsigned slot,CharacterTrait trait)const{
+        unsigned count=characterTraitCount(trait);
+        if(!count)return -1;
+        if(extra_.supported())return extra_.characterField(core,slot,traitOffset(trait),count);
+        if(slot>=20||!available(core))return -1;
+        if(color_){
+            auto record=static_cast<const unsigned char*>(core.rambank0_ptr())+0x10a+slot*110;
+            auto saved=static_cast<const unsigned char*>(core.savedata_ptr())+0x2b+slot*110;
+            unsigned value=(record[10]>>colorTraitShift(trait))&7;
+            return colorRecord(record)&&!std::memcmp(record,saved,10)&&value<count?static_cast<int>(value):-1;
+        }
+        auto record=static_cast<const unsigned char*>(core.rambank0_ptr())+roster+slot*recordSize;
+        unsigned value=record[traitOffset(trait)];
+        return record[0]&&std::memcmp(record+120,"Wizardry",8)==0&&value<count?static_cast<int>(value):-1;
+    }
     int alignment(gambatte::GB& core,unsigned slot)const{
         if(!alignmentSupported_||slot>=20||!available(core))return -1;
         if(extra_.supported())return extra_.alignment(core,slot);
@@ -290,7 +341,11 @@ private:
         if(workingSlot_==-2&&std::memcmp(record,workingIdentity_.data(),9)==0)return false;
         if(!primary[0]||std::memcmp(primary,record,9)||std::memcmp(primary+120,"Wizardry",8))return false;
         apply(record);
-        if(workingSlot_==static_cast<int>(slot))apply(work);
+        if(workingSlot_==static_cast<int>(slot)){
+            apply(work);
+            // Race is part of the nine-byte workspace identity.
+            std::copy(work,work+9,workingIdentity_.begin());
+        }
         // Merge only the selected fields; preserve other live/saved stats.
         apply(primary);
         std::copy(primary,primary+recordSize,primary+mirror);
@@ -299,6 +354,17 @@ private:
         return true;
     }
 public:
+    bool setCharacterTrait(gambatte::GB& core,unsigned slot,CharacterTrait trait,unsigned value){
+        if(value>=characterTraitCount(trait))return false;
+        if(extra_.supported())return extra_.setCharacterField(core,slot,traitOffset(trait),value);
+        if(color_){
+            unsigned shift=colorTraitShift(trait);
+            return editColor(core,slot,[shift,value](unsigned char* data){
+                data[10]=static_cast<unsigned char>((data[10]&~(7u<<shift))|(value<<shift));
+            });
+        }
+        return edit(core,slot,[offset=traitOffset(trait),value](unsigned char* data){data[offset]=static_cast<unsigned char>(value);});
+    }
     bool learn(gambatte::GB& core,unsigned slot){if(extra_.supported())return extra_.learn(core,slot);if(color_)return learnColor(core,slot);return edit(core,slot,[](unsigned char* data){data[0x39]|=0x1f;std::fill(data+0x3a,data+0x41,0xff);std::fill(data+0x41,data+0x4f,9);});}
     bool write(gambatte::GB& core,unsigned pc,unsigned address,unsigned value)const{
         if(extra_.supported())return extra_.write(core,pc,address,value);

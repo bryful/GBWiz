@@ -72,7 +72,7 @@ AB・XY入れ替えと選択スロットは同フォルダの`settings.ini`に�
 ## 配布版
 
 開発・検証は`build/Release`で行います。[リリース候補の説明](docs/release-guide.md)と[変更内容](docs/release-notes.md)を用意しています。
-`package.ps1 -Version 0.1.3 -SkipBuild -SignedAndroidApk build/GBWiz-0.1.3.apk`は、同階層の`GBWiz_app/0.1.3`へWindows版・署名済みAndroid版・説明書・ライセンス・チェックサムをまとめます。ソースは含めず、既存の版フォルダは上書きしません。
+`package.ps1 -Version 0.1.4 -SkipBuild -SignedAndroidApk build/GBWiz-0.1.4.apk`は、同階層の`GBWiz_app/0.1.4`へWindows版・署名済みAndroid版・説明書・ライセンス・チェックサムをまとめます。ソースは含めず、既存の版フォルダは上書きしません。
 正式なAndroid署名は`sign-release.ps1`でGBWiz専用鍵を指定して行います。従来と同じGBWiz専用鍵を使用します。
 
 ## 残りの実装
@@ -130,4 +130,4 @@ GBWiz独自のコード・文書・独自アセットは[MIT License](LICENSE)�
 
 GambatteはGPLv2であり、これをリンクしたWindows／Androidアプリの配布ではGPLv2の条件も満たす必要があります。GBWiz独自部分のMITライセンスは維持されます。内訳は[第三者ライセンス](THIRD_PARTY_NOTICES.md)、改変箇所は[Gambatte変更記録](docs/gambatte-changes.md)を参照してください。
 
-ソースコードはアプリ配布物と別途配布します。0.1.3のソースタグは未公開です。
+ソースコードはアプリ配布物と別途配布します。

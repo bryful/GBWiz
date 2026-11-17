@@ -55,17 +55,37 @@ int wmain(int argc,wchar_t** argv)try{
         std::copy(std::begin(code),std::end(code),ram);ram[0x80]=ram[0x81]=ram[0x82]=0;
         TurboRunner runner;runner.attach(*core,rom,identifyGame(rom));unsigned input=0;runner.run(0,input,pixels,sound);require(ram[0x80]==0xa5,"Original load failed");
         std::vector<unsigned char> work(ram+0x1104,ram+0x1184);
+        auto& spells=runner.spells();
+        unsigned record=0x1186+128*target,primary=0x17+128*target;
+        unsigned race=(ram[record+8]+1)%5,job=(ram[record+9]+1)%8;
+        require(spells.characterTraitCount(CharacterTrait::Race)==5&&spells.characterTraitCount(CharacterTrait::Job)==8,"Gaiden I trait counts wrong");
+        require(spells.characterTrait(*core,target,CharacterTrait::Race)==ram[record+8],"Current race read incorrectly");
+        require(spells.characterTrait(*core,target,CharacterTrait::Job)==ram[record+9],"Current job read incorrectly");
+        require(!spells.setCharacterTrait(*core,target,CharacterTrait::Race,5),"Invalid race accepted");
+        require(!spells.setCharacterTrait(*core,target,CharacterTrait::Job,8),"Invalid job accepted");
+        require(spells.setCharacterTrait(*core,target,CharacterTrait::Race,race),"Race edit failed");
+        require(spells.setCharacterTrait(*core,target,CharacterTrait::Job,job),"Job edit after race change failed");
+        require(save[primary+8]==race&&save[primary+9]==job,"Traits missing from normal save");
+        require(std::memcmp(save+primary,save+primary+0xe4a,128)==0,"Edited trait mirror differs");
         require(runner.spells().setAlignment(*core,target,alignment),"Workspace edit failed");
-        for(unsigned i=0;i<128;i++)require(ram[0x1104+i]==(!duplicate&&i==10?alignment:work[i]),"Workspace merge corrupt");
+        if(!duplicate){work[8]=race;work[9]=job;work[10]=alignment;}
+        require(std::equal(work.begin(),work.end(),ram+0x1104),"Workspace merge corrupt");
         ram[0x81]=1;runner.run(0,input,pixels,sound);require(ram[0x82]==0x5a,"Original save failed");
+        require(ram[record+8]==race&&save[primary+8]==race,"Original save lost race");
+        require(ram[record+9]==job&&save[primary+9]==job,"Original save lost job");
         require(ram[0x1186+128*target+10]==alignment&&save[0x17+128*target+10]==alignment,"Original save lost alignment");
         require(ram[0x1186+128*active+0x35]==3,"Live HP update lost");
     }
     auto state=read(root/"rewards/before-win/core.bin");auto core=loadCoreBytes(rom,nullptr);core->loadState(state.data(),state.size());TurboRunner runner;runner.attach(*core,rom,identifyGame(rom));
     auto before=runner.saveState();require(!runner.spells().setAlignment(*core,0,0)&&before==runner.saveState(),"Battle edit changed state");
+    require(!runner.spells().setCharacterTrait(*core,0,CharacterTrait::Race,0)&&before==runner.saveState(),"Battle trait edit changed state");
+    for(unsigned offset:{0x16da8u,0x16ec5u,0x1b15u}){
+        auto unknown=rom;unknown[offset]^=1;SpellSupport support;support.attach(unknown);
+        require(!support.characterTraitCount(CharacterTrait::Race),"Unknown revision accepted for traits");
+    }
     for(unsigned offset:{0x16dd7u,0x1b4bu,0x407eu,0x1b61u,0x64du}){
         auto unknown=rom;unknown[offset]^=1;SpellSupport support;support.attach(unknown);
         require(!support.alignmentSupported()&&!support.setAlignment(*core,0,0),"Unknown revision accepted");
     }
-    std::cout<<"PASS: all alignments, six characters, five contexts, party cache, checksums/mirror/reload, live save/duplicate identities, invalid/battle/revision refusal\n";return 0;
+    std::cout<<"PASS: alignment, race and job editing, live save/duplicate identities, invalid/battle/revision refusal\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}

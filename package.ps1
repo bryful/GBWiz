@@ -1,4 +1,4 @@
-﻿param([string]$Version='0.1.3',[switch]$SkipBuild,[switch]$IncludeAndroidRelease,[switch]$IncludeAndroidDebug,[string]$SignedAndroidApk)
+﻿param([string]$Version='0.1.4',[switch]$SkipBuild,[switch]$IncludeAndroidRelease,[switch]$IncludeAndroidDebug,[string]$SignedAndroidApk)
 $ErrorActionPreference='Stop'
 if($Version -notmatch '^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$'){throw 'Invalid release version.'}
 if(!$SkipBuild){& (Join-Path $PSScriptRoot 'build.ps1')}
@@ -21,7 +21,6 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'third_party\gambatte\COPYING') 
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'third_party\SDL2-2.32.10\LICENSE.txt') -Destination (Join-Path $destination 'SDL2-LICENSE.txt')
 $blipper=Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'third_party\gambatte\libgambatte\libretro\blipper.c')
 $blipper.Substring(0,$blipper.IndexOf('*/')+2) | Set-Content -Encoding UTF8 (Join-Path $destination 'blipper-LICENSE.txt')
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs') -Destination $destination -Recurse
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs\release-notes.md') -Destination (Join-Path $destination 'RELEASE-NOTES.md')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs\release-guide.md') -Destination (Join-Path $destination 'README.md')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs\release-validation.md') -Destination (Join-Path $destination 'VALIDATION.md')
