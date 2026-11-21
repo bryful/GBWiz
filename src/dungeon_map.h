@@ -48,6 +48,23 @@ public:
     unsigned mapAddress()const{return mapRam_;}
     unsigned positionAddress()const{return position_;}
     bool isColor()const{return color();}
+    bool hasVisitedMap()const{return supported_;}
+    bool visited(gambatte::GB& core,unsigned f,unsigned cx,unsigned cy)const{
+        if(!hasVisitedMap()||!validFloor(f)||cx>=16||cy>=16)return false;
+        if(color()){
+            // GBC keeps the live save's exploration bitmap in WRAM bank 7.
+            // Logical floors share history across Wizardry I terrain variants.
+            auto ram=static_cast<const unsigned char*>(core.rambank0_ptr());
+            return core.isCgb()&&ram&&(ram[0x7480+(f-1)*32+cy*2+cx/8]&(1u<<(cx&7)))!=0;
+        }
+        unsigned base=0, index=f-1;
+        if(id_==GameId::Gaiden1){base=(f&128)?0xd45:0xc85;index=(f&127)-1;}
+        else if(id_==GameId::Gaiden2){base=0xc9a;index=(f&128)?11:f-1;}
+        else base=0x2000; // Gaiden III: A000 in SRAM bank 1.
+        unsigned offset=base+index*32+(15-cy)*2+cx/8;
+        auto sram=static_cast<const unsigned char*>(core.savedata_ptr());
+        return sram&&offset<core.savedata_size()&&(sram[offset]&(0x80u>>(cx&7)))!=0;
+    }
     void attach(const std::vector<char>& rom){
         open=false;rom_=rom;supported_=false;floors_.clear();waits_.clear();variantFlags_=0;id_=identifyGame(rom).id;
         if(rom.size()<0x20000)return;
@@ -167,6 +184,7 @@ inline void drawDungeonMap(const DungeonMap& map,gambatte::GB& core,std::array<g
     for(unsigned y=0;y<16;y++)for(unsigned x=0;x<16;x++){
         unsigned cell=map.cell(map.floor,x,y);int px=24+x*7,py=19+(15-y)*7;
         unsigned bg=cell==0x55?0x303540:0x1d3040;
+        if(cell!=0x55&&map.hasVisitedMap())bg=map.visited(core,map.floor,x,y)?0x456b80:0x17212c;
         for(int dy=0;dy<7;dy++)for(int dx=0;dx<7;dx++)dot(px+dx,py+dy,bg);
         // Raw wall pairs: north 6, west 4, east 2, south 0.
         for(unsigned dir=0;dir<4;dir++){

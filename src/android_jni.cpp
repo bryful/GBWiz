@@ -4,6 +4,7 @@
 #include "game_support.h"
 #include "turbo_runner.h"
 #include "dungeon_map.h"
+#include "item_menu.h"
 #include <array>
 void cartridge_set_rumble(unsigned) {}
 namespace {
@@ -20,6 +21,7 @@ struct Session {
     bool skipLogo=true;
     TurboRunner turbo;
     DungeonMap dungeonMap;
+    ItemMenu items;
 };
 Session& get(jlong handle) { return *reinterpret_cast<Session*>(handle); }
 std::vector<char> bytes(JNIEnv* env,jbyteArray data) {
@@ -50,6 +52,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_jp_gbwiz_NativeCore_openConfigured(JNIEn
         if(session->skipLogo)session->skippedFrames=skipBootLogos(session->core,session->profile,session->bootRom,&session->input,session->pixels).frames;
         session->turbo.attach(*session->core,session->bootRom,session->profile);
         session->dungeonMap.attach(session->bootRom);
+        session->items.attach(session->bootRom);
         return reinterpret_cast<jlong>(session.release());
     } catch(const std::exception& e) { error(env,e.what()); return 0; }
 }
@@ -136,3 +139,14 @@ extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_moveMapAfterBacku
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_learnsMaximumMp(JNIEnv*,jclass,jlong h){return get(h).turbo.spells().learnsMaximumMp();}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_openItems(JNIEnv*,jclass,jlong h){auto& s=get(h);return s.items.show(*s.core,s.turbo.spells());}
+extern "C" JNIEXPORT jboolean JNICALL Java_jp_gbwiz_NativeCore_itemKey(JNIEnv* env,jclass,jlong h,jint bits,jint x,jint y){
+    try{auto& s=get(h);if(x>=0)s.items.tap(*s.core,s.turbo.spells(),x,y);else s.items.key(*s.core,s.turbo.spells(),bits);return s.items.open;}
+    catch(const std::exception& e){error(env,e.what());return false;}
+}
+extern "C" JNIEXPORT void JNICALL Java_jp_gbwiz_NativeCore_closeItems(JNIEnv*,jclass,jlong h){get(h).items.open=false;}
+extern "C" JNIEXPORT jobjectArray JNICALL Java_jp_gbwiz_NativeCore_itemLines(JNIEnv* env,jclass,jlong h){
+    auto& s=get(h);auto lines=s.items.lines(*s.core);auto result=env->NewObjectArray(static_cast<jsize>(lines.size()),env->FindClass("java/lang/String"),nullptr);
+    for(size_t i=0;i<lines.size();i++){auto& l=lines[i];auto text=std::to_string(l.x)+"|"+std::to_string(l.y)+"|"+std::to_string(l.w)+"|"+std::to_string(l.h)+"|"+(l.selected?"1|":"0|")+l.text;auto value=env->NewStringUTF(text.c_str());env->SetObjectArrayElement(result,i,value);env->DeleteLocalRef(value);}return result;
+}

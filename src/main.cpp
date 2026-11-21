@@ -17,9 +17,11 @@
 #include "game_support.h"
 #include "turbo_runner.h"
 #include "dungeon_map.h"
+#include "item_menu.h"
 #include <optional>
 namespace fs = std::filesystem;
 std::array<bool,256> keyPulses{};
+std::optional<POINT> itemClick;
 // The core's optional cartridge rumble hook. UI rumble is not enabled yet.
 void cartridge_set_rumble(unsigned) {}
 struct Input : gambatte::InputGetter {
@@ -32,14 +34,14 @@ Buttons keyboard() {
     const int keys[]={'X','Z',VK_RSHIFT,VK_RETURN,VK_RIGHT,VK_LEFT,VK_UP,VK_DOWN};
     for(int i=0;i<8;++i) if(held(keys[i])) result.game|=1u<<i;
     result.actions={held(VK_F1)||held(VK_ESCAPE),held(VK_F5),held(VK_F8),
-        held(VK_UP),held(VK_DOWN),held(VK_LEFT),held(VK_RIGHT),held(VK_RETURN)||held('X'),held('Z'),held('M'),held(VK_PRIOR),held(VK_NEXT)};
+        held(VK_UP),held(VK_DOWN),held(VK_LEFT),held(VK_RIGHT),held(VK_RETURN)||held('X'),held('Z'),held('M'),held(VK_PRIOR),held(VK_NEXT),held('B'),held('N')};
     keyPulses.fill(false);
     return result;
 }
 std::wstring wide(const std::string& text){int length=MultiByteToWideChar(CP_UTF8,0,text.data(),static_cast<int>(text.size()),nullptr,0);std::wstring result(length,0);if(length)MultiByteToWideChar(CP_UTF8,0,text.data(),static_cast<int>(text.size()),result.data(),length);return result;}
 void render(HWND window, const std::array<gambatte::video_pixel_t,160*144>& pixels,
             const BITMAPINFO& bitmap, bool menu, int row, int slot, bool swap, bool swapXY,
-            const std::wstring& status, const fs::path& saves, const fs::path& rom,bool skipLogo,int speedHalf,const RewardSupport& rewards,const CreationSupport& creation,const MpSupport& mp,const PartySupport& party,bool selectingSpell,const std::vector<SpellCharacter>& spellCharacters,bool characterMenu,const SpellCharacter& selectedCharacter,SpellSupport& spells,gambatte::GB& gb) {
+            const std::wstring& status, const fs::path& saves, const fs::path& rom,bool skipLogo,int speedHalf,const RewardSupport& rewards,const CreationSupport& creation,const MpSupport& mp,const PartySupport& party,bool selectingSpell,const std::vector<SpellCharacter>& spellCharacters,bool characterMenu,const SpellCharacter& selectedCharacter,SpellSupport& spells,gambatte::GB& gb,ItemMenu& items) {
     RECT r; GetClientRect(window,&r);
     const LONG contentBottom=std::max(1L,r.bottom-44);
     int scale=std::max(1,static_cast<int>(std::min((r.right-r.left)/160,contentBottom/144)));
@@ -59,7 +61,7 @@ void render(HWND window, const std::array<gambatte::video_pixel_t,160*144>& pixe
             L"速度 : "+(speedHalf==3?std::wstring(L"1.5"):std::to_wstring(speedHalf/2))+L"倍 （左右で変更・音声1倍）",
             L"獲得経験値 : "+(rewards.experienceSupported()?L"×"+std::to_wstring(rewards.experience()):std::wstring(L"対象外（外伝1〜3・GBC版I〜III）")),
             L"獲得お金 : "+(rewards.goldSupported()?L"×"+std::to_wstring(rewards.gold()):std::wstring(L"対象外（外伝1〜3・GBC版I〜III）")),
-            L"作成ボーナス最大 : "+(creation.supported()?std::wstring(creation.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1〜3・GBC版）")),L"キャラクターサポート",L"MP消費なし : "+(mp.supported()?std::wstring(mp.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1）")),L"善悪混合 : "+(party.supported()?std::wstring(party.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1）")),L"迷宮マップ・移動（M / RT）",std::wstring(L"X / Y 入れ替え : ")+(swapXY?L"ON":L"OFF")};
+            L"作成ボーナス最大 : "+(creation.supported()?std::wstring(creation.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1〜3・GBC版）")),L"キャラクターサポート",L"MP消費なし : "+(mp.supported()?std::wstring(mp.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1）")),L"善悪混合 : "+(party.supported()?std::wstring(party.enabled()?L"ON":L"OFF"):std::wstring(L"対象外（外伝1）")),L"迷宮マップ・移動（M / RT）",std::wstring(L"X / Y 入れ替え : ")+(swapXY?L"ON":L"OFF"),L"パーティーのアイテム編集"};
         if(selectingSpell){lines={L"戻る"};for(const auto& character:spellCharacters)lines.push_back(std::to_wstring(character.slot+1)+L": "+wide(character.name));}
         else if(characterMenu){
             auto choice=[](int index,const auto& labels){
@@ -90,6 +92,33 @@ void render(HWND window, const std::array<gambatte::video_pixel_t,160*144>& pixe
         std::wstring help=characterMenu?L"上下 : 選択   左右 : 変更   A : 実行   B : 戻る":L"上下 : 選択   Enter / A : 決定   F1 / B : 戻る";
         TextOutW(buffer,28,box.bottom-42,help.c_str(),static_cast<int>(help.size()));
         SelectObject(buffer,oldFont); DeleteObject(font);
+    }
+    if(items.open){
+        int left=(r.right-160*scale)/2,top=(contentBottom-144*scale)/2;
+        RECT screen{left,top,left+160*scale,top+144*scale};FillRect(buffer,&screen,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+        HPEN pen=CreatePen(PS_SOLID,std::max(1,scale/2),RGB(220,220,210));auto oldPen=SelectObject(buffer,pen);auto oldBrush=SelectObject(buffer,GetStockObject(NULL_BRUSH));
+        Rectangle(buffer,left,top,left+80*scale,top+98*scale);Rectangle(buffer,left+80*scale,top,left+160*scale,top+98*scale);
+        HFONT font=CreateFontW(-8*scale,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,NONANTIALIASED_QUALITY,FIXED_PITCH,L"ＭＳ ゴシック");auto oldFont=SelectObject(buffer,font);
+        for(const auto& line:items.lines(gb)){
+            RECT box{left+line.x*scale,top+line.y*scale,left+(line.x+line.w)*scale,top+(line.y+line.h)*scale};
+            HBRUSH brush=CreateSolidBrush(line.selected?RGB(230,230,215):RGB(0,0,0));FillRect(buffer,&box,brush);DeleteObject(brush);
+            if(WizardryItemText::raster(line.text)){
+                unsigned columns=std::min<unsigned>((line.text.size()-5)/16,line.w/8),width=columns*8;
+                if(width){
+                    std::vector<unsigned> glyphs(width*8,line.selected?0xe6e6d7:0);
+                    for(unsigned c=0;c<columns;c++)for(unsigned y=0;y<8;y++){
+                        unsigned bits=WizardryItemText::row(line.text,c,y);
+                        for(unsigned x=0;x<8;x++)if(bits&(128u>>x))glyphs[y*width+c*8+x]=line.selected?0:0xe6e6d7;
+                    }
+                    BITMAPINFO glyphInfo=bitmap;glyphInfo.bmiHeader.biWidth=width;glyphInfo.bmiHeader.biHeight=-8;
+                    StretchDIBits(buffer,box.left,box.top+(line.h-8)*scale/2,width*scale,8*scale,0,0,width,8,glyphs.data(),&glyphInfo,DIB_RGB_COLORS,SRCCOPY);
+                }
+            }else{
+                SetTextColor(buffer,line.selected?RGB(0,0,0):RGB(230,230,215));auto text=wide(line.text);
+                DrawTextW(buffer,text.c_str(),static_cast<int>(text.size()),&box,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+            }
+        }
+        SelectObject(buffer,oldFont);DeleteObject(font);SelectObject(buffer,oldBrush);SelectObject(buffer,oldPen);DeleteObject(pen);
     }
     if(!status.empty()) {
         RECT bar{8,contentBottom+4,r.right-8,r.bottom-4};
@@ -124,6 +153,7 @@ void write(const fs::path& path, const void* data, size_t size) {
         throw std::runtime_error("Save replace failed");
 }
 LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM a, LPARAM b) {
+    if(m==WM_LBUTTONDOWN)itemClick=POINT{static_cast<short>(LOWORD(b)),static_cast<short>(HIWORD(b))};
     if(m==WM_KEYDOWN && a<256 && !(b&(1LL<<30))) keyPulses[a]=true;
     if(m==WM_GETMINMAXINFO) {
         auto info=reinterpret_cast<MINMAXINFO*>(b); info->ptMinTrackSize={520,530}; return 0;
@@ -172,7 +202,7 @@ int wmain(int argc, wchar_t** argv) try {
     restoreBattery(*gb,save);
     auto skipped=skipLogo?skipBootLogos(gb,profile,romData,&input,pixels):BootSkipResult{};
     TurboRunner turbo;turbo.attach(*gb,romData,profile);
-    DungeonMap dungeonMap;dungeonMap.attach(romData);
+    DungeonMap dungeonMap;dungeonMap.attach(romData);ItemMenu items;items.attach(romData);
     unsigned experienceMultiplier=GetPrivateProfileIntW(L"support",L"experience_multiplier",1,settings.c_str());
     unsigned goldMultiplier=GetPrivateProfileIntW(L"support",L"gold_multiplier",1,settings.c_str());
     if(!RewardSupport::valid(experienceMultiplier))experienceMultiplier=1;
@@ -257,7 +287,7 @@ int wmain(int argc, wchar_t** argv) try {
                 input.value=0;if(skipLogo)skipBootLogos(next,nextProfile,nextRomData,&input,nextPixels);
                 turbo.detach();gb=std::move(next);rom=std::move(*chosen);save=std::move(nextSave);
                 profile=nextProfile;romData=std::move(nextRomData);pixels=nextPixels;audio.clear();menu=false;row=0;
-                dungeonMap.attach(romData);turbo.attach(*gb,romData,profile);if(!turbo.speed(speedHalf))speedHalf=2;
+                dungeonMap.attach(romData);items.attach(romData);turbo.attach(*gb,romData,profile);if(!turbo.speed(speedHalf))speedHalf=2;
                 turbo.rewards().set(turbo.rewards().experienceSupported()?experienceMultiplier:1,turbo.rewards().goldSupported()?goldMultiplier:1);
                 turbo.creation().enable(maxBonus);turbo.mp().enable(noMpCost);turbo.party().enable(mixedParty);
                 lastFlush=std::chrono::steady_clock::now(); updateTitle();
@@ -282,7 +312,12 @@ int wmain(int argc, wchar_t** argv) try {
             std::this_thread::sleep_for(std::chrono::milliseconds(20)); deadline=std::chrono::steady_clock::now(); continue;
         }
         if(!active) { active=true; releaseGame=true; pressed.fill(false); }
-        if(dungeonMap.open){
+        if(items.open){
+            if(itemClick){RECT client;GetClientRect(window,&client);int bottom=std::max(1L,client.bottom-44),scale=std::max(1,std::min(int(client.right/160),bottom/144));int x=itemClick->x-(client.right-160*scale)/2,y=itemClick->y-(bottom-144*scale)/2;if(x>=0&&x<160*scale&&y>=0&&y<144*scale)items.tap(*gb,turbo.spells(),x/scale,y/scale);}
+            if(pressed[Menu])items.open=false;
+            else{unsigned bits=(pressed[Up]?64:0)|(pressed[Down]?128:0)|(pressed[Left]?32:0)|(pressed[Right]?16:0)|(pressed[Confirm]?1:0)|(pressed[Cancel]?2:0)|((pressed[FloorUp]||pressed[PreviousCharacter])?256:0)|((pressed[FloorDown]||pressed[NextCharacter])?512:0);items.key(*gb,turbo.spells(),bits);}
+            releaseGame=true;audio.clear();
+        }else if(dungeonMap.open){
             if(pressed[Menu]||pressed[Map])dungeonMap.open=false;
             else {unsigned bits=(pressed[Up]?64:0)|(pressed[Down]?128:0)|(pressed[Left]?32:0)|(pressed[Right]?16:0)|(pressed[Confirm]?1:0)|(pressed[Cancel]?2:0)|(pressed[FloorUp]?256:0)|(pressed[FloorDown]?512:0);
                 if(dungeonMap.key(bits))try{
@@ -327,8 +362,8 @@ int wmain(int argc, wchar_t** argv) try {
                 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";notice(applied?L"変更は適用済みですが通常セーブを保存できません":L"通常セーブの保存に失敗したため適用を中止しました");}
             }
           }else{
-            if(pressed[Up]) row=(row+16)%17;
-            if(pressed[Down]) row=(row+1)%17;
+            if(pressed[Up]) row=(row+17)%18;
+            if(pressed[Down]) row=(row+1)%18;
             if(row==1&&(pressed[Left]||pressed[Right])) { slot=(slot-1+(pressed[Right]?1:4))%5+1; persist(); }
             if(row==4&&(pressed[Left]||pressed[Right]||pressed[Confirm])) { swap=!swap; persist(); }
             if(row==16&&(pressed[Left]||pressed[Right]||pressed[Confirm])) { swapXY=!swapXY; persist(); }
@@ -361,6 +396,7 @@ int wmain(int argc, wchar_t** argv) try {
                 else notice(L"善悪混合は対応版の外伝1〜3・GBC版Wizardry1〜3で使用できます");
             }
             if(pressed[Confirm]) {
+                if(row==17){if(items.show(*gb,turbo.spells())){menu=false;releaseGame=true;audio.clear();}else notice(L"アイテム編集には１人以上のパーティーが必要です（戦闘・データ更新中は不可）");}
                 if(row==15){if(dungeonMap.show(*gb)){menu=false;releaseGame=true;audio.clear();}else notice(L"マップは対応するウィザードリィの迷宮・キャンプ中に使用できます");}
                 if(row==0) { menu=false; releaseGame=true; audio.clear(); }
                 if(row==2) stateAction(slot,false);
@@ -369,7 +405,7 @@ int wmain(int argc, wchar_t** argv) try {
                 if(row==6) {
                     try {
                         flush();turbo.detach();input.value=0;gb->reset();pixels.fill(0);if(skipLogo)skipBootLogos(gb,profile,romData,&input,pixels);
-                        dungeonMap.attach(romData);turbo.attach(*gb,romData,profile);if(!turbo.speed(speedHalf))speedHalf=2;audio.clear();
+                        dungeonMap.attach(romData);items.attach(romData);turbo.attach(*gb,romData,profile);if(!turbo.speed(speedHalf))speedHalf=2;audio.clear();
                         turbo.rewards().set(turbo.rewards().experienceSupported()?experienceMultiplier:1,turbo.rewards().goldSupported()?goldMultiplier:1);
                         turbo.creation().enable(maxBonus);turbo.mp().enable(noMpCost);turbo.party().enable(mixedParty);
                         menu=false; row=0; releaseGame=true;
@@ -390,12 +426,13 @@ int wmain(int argc, wchar_t** argv) try {
             if(pressed[Save1]) stateAction(1,false);
             if(pressed[Load1]) { stateAction(1,true); releaseGame=true; }
         }
+        itemClick.reset();
         if(!buttons.game) releaseGame=false;
-        input.value=(!menu&&!dungeonMap.open&&!releaseGame)?swapAB(buttons.game,swap):0;
-        if(!menu&&!dungeonMap.open) {unsigned held=input.value;unsigned samples=turbo.run(held,input.value,pixels,sound);audio.push(sound.data(),samples);}
+        input.value=(!menu&&!dungeonMap.open&&!items.open&&!releaseGame)?swapAB(buttons.game,swap):0;
+        if(!menu&&!dungeonMap.open&&!items.open) {unsigned held=input.value;unsigned samples=turbo.run(held,input.value,pixels,sound);audio.push(sound.data(),samples);}
         if(std::chrono::steady_clock::now()>statusUntil) status.clear();
         auto display=pixels;if(dungeonMap.open)drawDungeonMap(dungeonMap,*gb,display);
-        render(window,display,bitmap,menu,selectingSpell?spellRow:characterMenu?characterRow:row,slot,swap,swapXY,status,saves,rom,skipLogo,speedHalf,turbo.rewards(),turbo.creation(),turbo.mp(),turbo.party(),selectingSpell,spellCharacters,characterMenu,selectedCharacter,turbo.spells(),*gb);
+        render(window,display,bitmap,menu,selectingSpell?spellRow:characterMenu?characterRow:row,slot,swap,swapXY,status,saves,rom,skipLogo,speedHalf,turbo.rewards(),turbo.creation(),turbo.mp(),turbo.party(),selectingSpell,spellCharacters,characterMenu,selectedCharacter,turbo.spells(),*gb,items);
         deadline+=std::chrono::nanoseconds(16742706); std::this_thread::sleep_until(deadline);
         auto now=std::chrono::steady_clock::now(); if(now-lastFlush>std::chrono::seconds(10)) {
             try { flush(); } catch(const std::exception& e) { std::cerr<<e.what()<<"\n"; notice(L"通常セーブの保存に失敗しました"); } lastFlush=now;

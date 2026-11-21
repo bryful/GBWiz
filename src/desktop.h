@@ -25,7 +25,7 @@ inline unsigned controllerButtons(SDL_GameController* pad, bool swapXY=false) {
 inline unsigned swapAB(unsigned value, bool swap) {
     return swap ? ((value&~3u)|((value&1u)<<1)|((value&2u)>>1)) : value;
 }
-enum Action { Menu, Save1, Load1, Up, Down, Left, Right, Confirm, Cancel, Map, FloorUp, FloorDown, ActionCount };
+enum Action { Menu, Save1, Load1, Up, Down, Left, Right, Confirm, Cancel, Map, FloorUp, FloorDown, PreviousCharacter, NextCharacter, ActionCount };
 struct Buttons {
     unsigned game=0;
     std::array<bool,ActionCount> actions{};

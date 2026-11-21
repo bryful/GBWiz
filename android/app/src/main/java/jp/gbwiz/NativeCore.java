@@ -1,5 +1,9 @@
 package jp.gbwiz;
 final class NativeCore {
+    static native boolean openItems(long core);
+    static native boolean itemKey(long core,int bits,int x,int y);
+    static native void closeItems(long core);
+    static native String[] itemLines(long core);
     static { System.loadLibrary("gbwiz"); }
     static long open(byte[] rom,byte[] ram){return openConfigured(rom,ram,true);}
     static native long openConfigured(byte[] rom,byte[] ram,boolean skipLogo);

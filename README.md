@@ -10,6 +10,7 @@ GB版外伝1〜3は起動・リセット時のロゴを自動スキップしま�
 外伝I〜IIIとGBC版Wizardry I〜IIIでは、対象キャラクターの[属性を善・中立・悪へ変更](docs/alignment-support.md)できます。通常セーブにも反映します。
 外伝1〜3・GBC版Wizardry1〜3の[善悪混合パーティー](docs/party-support.md)を全体設定でON／OFFできます。キャラクターの属性は維持します。[作品別の対応状況と検証範囲](docs/porting-status.md)を参照してください。
 外伝2・3とGBC Wizardry 1〜3のMP消費なしと、GBC Wizardry 1〜3のロゴスキップも使用できます。
+外伝１〜３・GBC版Wizardry I〜IIIでは、１人以上のパーティー状態なら場所を問わず[パーティーのアイテム編集](docs/item-menu.md)を使用できます。
 
 ## ビルド
 
@@ -72,7 +73,7 @@ AB・XY入れ替えと選択スロットは同フォルダの`settings.ini`に�
 ## 配布版
 
 開発・検証は`build/Release`で行います。[リリース候補の説明](docs/release-guide.md)と[変更内容](docs/release-notes.md)を用意しています。
-`package.ps1 -Version 0.1.4 -SkipBuild -SignedAndroidApk build/GBWiz-0.1.4.apk`は、同階層の`GBWiz_app/0.1.4`へWindows版・署名済みAndroid版・説明書・ライセンス・チェックサムをまとめます。ソースは含めず、既存の版フォルダは上書きしません。
+`package.ps1 -Version 0.1.7 -SkipBuild -SignedAndroidApk build/GBWiz-0.1.7.apk`は、同階層の`GBWiz_app/0.1.7`へWindows版・署名済みAndroid版・説明書・ライセンス・チェックサムをまとめます。ソースは含めず、既存の版フォルダは上書きしません。
 正式なAndroid署名は`sign-release.ps1`でGBWiz専用鍵を指定して行います。従来と同じGBWiz専用鍵を使用します。
 
 ## 残りの実装

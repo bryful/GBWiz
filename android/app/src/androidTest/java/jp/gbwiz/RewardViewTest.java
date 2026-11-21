@@ -39,7 +39,7 @@ public final class RewardViewTest extends InstrumentationTestCase {
             Bitmap image=Bitmap.createBitmap(size[0],size[1],Bitmap.Config.ARGB_8888);view.draw(new Canvas(image));image.recycle();
             ControllerLayout layout=new ControllerLayout(size[0],size[1],view.getResources().getDisplayMetrics().density);int[] screen=layout.screen;
             for(int row:new int[]{5,6})for(int direction:new int[]{1,-1}){
-                float y=screen[1]+screen[3]*.035f+screen[3]*.93f*(.13f+.735f/7*(row+.5f));
+                float y=screen[1]+screen[3]*.035f+screen[3]*.93f*(.13f+.735f/8*(row+.5f));
                 float x=screen[0]+screen[2]*(direction>0?.8f:.2f);long time=android.os.SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(time,time,MotionEvent.ACTION_DOWN,x,y,0),up=MotionEvent.obtain(time,time+20,MotionEvent.ACTION_UP,x,y,0);
                 view.dispatchTouchEvent(down);view.dispatchTouchEvent(up);down.recycle();up.recycle();assertEquals(row,selected[0]);assertEquals(direction,selected[1]);
@@ -54,7 +54,7 @@ public final class RewardViewTest extends InstrumentationTestCase {
             view.menu=true;view.supportMenu=true;view.bonusSupported=true;view.layout(0,0,1080,2200);
             Bitmap image=Bitmap.createBitmap(1080,2200,Bitmap.Config.ARGB_8888);view.draw(new Canvas(image));image.recycle();
             ControllerLayout layout=new ControllerLayout(1080,2200,view.getResources().getDisplayMetrics().density);int[] screen=layout.screen;
-            float top=screen[1]+screen[3]*.035f,height=screen[3]*.93f,y=top+height*(.13f+.735f/7*3.5f);
+            float top=screen[1]+screen[3]*.035f,height=screen[3]*.93f,y=top+height*(.13f+.735f/8*3.5f);
             for(int direction:new int[]{1,-1}){
                 float x=screen[0]+screen[2]*(direction>0?.8f:.2f);long time=android.os.SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(time,time,MotionEvent.ACTION_DOWN,x,y,0),up=MotionEvent.obtain(time,time+20,MotionEvent.ACTION_UP,x,y,0);

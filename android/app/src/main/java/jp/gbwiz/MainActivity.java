@@ -29,7 +29,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
     private boolean resumed,picking,swap,swapXY,trigger,menuOpen,skipLogo=true;
     private int slot=1,keyButtons,hatButtons,speedHalf=2;
     private int experienceMultiplier=1,goldMultiplier=1;
-    private boolean maxBonus,noMpCost,mixedParty,mapOpen,mapTrigger;
+    private boolean maxBonus,noMpCost,mixedParty,mapOpen,mapTrigger,itemsOpen;
     private int[] spellSlots;
     private int selectedCharacter=-1;
     private long lastAxisNavigation;
@@ -46,11 +46,12 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
         view=new GameView(this,new GameView.Actions(){
             public void pressed(int key){
                 view.navigationHint="上下:選択  左右:変更  A:決定  B:戻る";
-                if(key<8){if(mapOpen||menuOpen||view.browserItems!=null)navigate(1<<key);}
+                if(key<8){if(itemsOpen||mapOpen||menuOpen||view.browserItems!=null)navigate(1<<key);}
                 else if(key==8)pickRom();else if(key==9)menu();
-                else if(mapOpen&&(key==12||key==10))navigate(key==12?256:512);
-                else if(key==10)state(1,false);else if(key==11)state(1,true);else if(key==12)resetGame();else if(key==13)openMap();
+                else if((itemsOpen||mapOpen)&&(key==12||key==10))navigate(key==12?256:512);
+                else if(key==10)state(1,false);else if(key==11)state(1,true);else if(key==12)resetGame();else if(key==13)openMap();else if(key==14)openItems();
             }
+            public void itemTap(int x,int y){if(itemsOpen){itemsOpen=NativeCore.itemKey(core,0,x,y);refreshItems();}}
             public void menuItem(int row,int adjust){if(view.browserItems!=null){view.browserRow=row;activateRom();}else if(view.spellCharacters!=null){view.spellRow=row;selectCharacter();}else{view.menuRow=row;activateMenu(adjust);}}
         });
         int noticeHeight=Math.round(44*getResources().getDisplayMetrics().density);
@@ -101,7 +102,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
         notification.setText(text);
         notificationHandler.postDelayed(clearNotification,5000);
     }
-    private boolean paused() { return !resumed||picking||mapOpen||menuOpen||view.browserItems!=null; }
+    private boolean paused() { return !resumed||picking||itemsOpen||mapOpen||menuOpen||view.browserItems!=null; }
     private void clearInput() { keyButtons=hatButtons=0; trigger=false; view.clearInput(); }
     private void muteAudio(){
         if(audio!=null){try{audio.release();}catch(RuntimeException ignored){}audio=null;}
@@ -122,7 +123,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
     private Uri initial(String folder) { return DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:Documents/"+folder); }
     private void pickRom() {
         if(picking) return;
-        closeMap();
+        closeItems();closeMap();
         view.spellCharacters=null;
         view.characterMenu=false;selectedCharacter=-1;
         menuOpen=false;view.menu=false;view.invalidate();
@@ -239,7 +240,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
     }
     private void menu() {
         if(picking)return;
-        closeMap();
+        closeItems();closeMap();
         view.browserItems=null;
         view.spellCharacters=null;
         view.characterMenu=false;selectedCharacter=-1;
@@ -249,7 +250,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
     }
     private void resetGame(){
         if(core==0)return;
-        closeMap();
+        closeItems();closeMap();
         try{flush();NativeCore.reset(core);silence();menuOpen=false;view.menu=false;view.browserItems=null;view.spellCharacters=null;view.characterMenu=false;selectedCharacter=-1;view.invalidate();}
         catch(Exception e){message("保存失敗のためリセットを中止しました");}
     }
@@ -274,6 +275,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
                 else message("作成ボーナス最大は対応版の外伝1〜3・GBC版Wizardry1〜3で使用できます");
             }
             else if(row==4&&adjust==0)pickSpellCharacter();
+            else if(row==7&&adjust==0)openItems();
             else if(row==6&&adjust!=0){
                 if(core!=0&&NativeCore.setMixedParty(core,!mixedParty)){mixedParty=!mixedParty;view.mixedParty=mixedParty;saveSettings();}
                 else message("善悪混合は対応版の外伝1〜3・GBC版Wizardry1〜3で使用できます");
@@ -301,10 +303,20 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
         }
         view.slot=slot;view.swap=swap;view.swapXY=swapXY;view.skipLogo=skipLogo;view.speedHalf=speedHalf;view.invalidate();
     }
+    private void refreshItems(){view.itemLines=itemsOpen?NativeCore.itemLines(core):null;silence();view.invalidate();}
+    private void closeItems(){if(core!=0&&itemsOpen){NativeCore.closeItems(core);itemsOpen=false;refreshItems();try{saveBattery();}catch(IOException e){message("通常セーブの保存に失敗しました");}}}
+    private void openItems(){
+        if(core==0||picking)return;
+        if(itemsOpen){closeItems();return;}
+        if(!NativeCore.openItems(core)){message("アイテム編集には１人以上のパーティーが必要です（戦闘・データ更新中は不可）");return;}
+        closeMap();view.browserItems=null;view.spellCharacters=null;view.characterMenu=false;view.supportMenu=false;
+        menuOpen=false;view.menu=false;itemsOpen=true;refreshItems();
+    }
     private void closeMap(){
         if(core!=0&&mapOpen){NativeCore.closeMap(core);mapOpen=false;view.mapMode=false;NativeCore.mapFrame(core,pixels);view.frame(pixels);silence();}
     }
     private void openMap(){
+        if(itemsOpen)return;
         if(core==0||picking)return;
         if(mapOpen){closeMap();return;}
         if(!NativeCore.openMap(core)){message("マップは対応するウィザードリィの迷宮・キャンプ中に使用できます（戦闘・更新中は不可）");return;}
@@ -313,6 +325,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
 
     }
     private void navigate(int bit){
+        if(itemsOpen){itemsOpen=NativeCore.itemKey(core,bit,-1,-1);refreshItems();if(!itemsOpen)try{saveBattery();}catch(IOException e){message("通常セーブの保存に失敗しました");}return;}
         if(mapOpen){
             try{
                 if(NativeCore.mapKey(core,bit)){
@@ -343,7 +356,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
         }
         if(!menuOpen)return;
         if(view.characterMenu&&(bit&2)!=0){pickSpellCharacter();view.invalidate();return;}
-        int rows=view.characterMenu?view.characterRowCount():view.supportMenu?7:11;
+        int rows=view.characterMenu?view.characterRowCount():view.supportMenu?8:11;
         if((bit&64)!=0)view.menuRow=(view.menuRow+rows-1)%rows;
         else if((bit&128)!=0)view.menuRow=(view.menuRow+1)%rows;
         else if((bit&16)!=0)activateMenu(1);else if((bit&32)!=0)activateMenu(-1);
@@ -413,7 +426,7 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
     }
     private void state(int number,boolean load) {
         if(core==0||store==null) return;
-        if(mapOpen)return;
+        if(itemsOpen||mapOpen)return;
         if(load&&(view.spellCharacters!=null||view.characterMenu)){view.spellCharacters=null;view.characterMenu=false;selectedCharacter=-1;view.menuRow=4;}
         try {
             String path=stem+".slot"+number+".state";
@@ -449,25 +462,26 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
             long time=SystemClock.elapsedRealtime(); if(time-lastSave>10000) {lastSave=time;saveBattery();}
         } catch(Exception e) {message("動作を停止しました: "+e.getMessage()); menu();}
     }
-    @Override public void onBackPressed() {if(mapOpen||view.browserItems!=null||view.supportMenu)navigate(2);else menu();}
+    @Override public void onBackPressed() {if(itemsOpen||mapOpen||view.browserItems!=null||view.supportMenu)navigate(2);else menu();}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused&&view!=null)clearInput();}
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if(picking)return super.dispatchKeyEvent(event);
         int key=event.getKeyCode(); boolean down=event.getAction()==KeyEvent.ACTION_DOWN;
         if(down&&event.getRepeatCount()==0) {
-            if(mapOpen&&(key==KeyEvent.KEYCODE_PAGE_UP||key==KeyEvent.KEYCODE_BUTTON_L1)){navigate(256);return true;}
-            if(mapOpen&&(key==KeyEvent.KEYCODE_PAGE_DOWN||key==KeyEvent.KEYCODE_BUTTON_R1)){navigate(512);return true;}
+            if((mapOpen||itemsOpen)&&(key==KeyEvent.KEYCODE_PAGE_UP||key==KeyEvent.KEYCODE_BUTTON_L1)){navigate(256);return true;}
+            if((mapOpen||itemsOpen)&&(key==KeyEvent.KEYCODE_PAGE_DOWN||key==KeyEvent.KEYCODE_BUTTON_R1)){navigate(512);return true;}
+            if(itemsOpen&&(key==KeyEvent.KEYCODE_B||key==KeyEvent.KEYCODE_N)){navigate(key==KeyEvent.KEYCODE_B?256:512);return true;}
             if(key==KeyEvent.KEYCODE_BUTTON_R2||key==KeyEvent.KEYCODE_M){openMap();return true;}
             if(key==KeyEvent.KEYCODE_BUTTON_THUMBL||key==KeyEvent.KEYCODE_F1) {menu();return true;}
-            if(key==KeyEvent.KEYCODE_BUTTON_THUMBR||key==KeyEvent.KEYCODE_F8) {if(!mapOpen&&!menuOpen)state(1,true);return true;}
-            if(key==KeyEvent.KEYCODE_BUTTON_L2||key==KeyEvent.KEYCODE_F5) {if(!mapOpen&&!menuOpen)state(1,false);return true;}
+            if(key==KeyEvent.KEYCODE_BUTTON_THUMBR||key==KeyEvent.KEYCODE_F8) {if(!itemsOpen&&!mapOpen&&!menuOpen)state(1,true);return true;}
+            if(key==KeyEvent.KEYCODE_BUTTON_L2||key==KeyEvent.KEYCODE_F5) {if(!itemsOpen&&!mapOpen&&!menuOpen)state(1,false);return true;}
         }
         InputDevice device=event.getDevice();int vendor=device==null?0:device.getVendorId(),product=device==null?0:device.getProductId();
         int value=ControllerMapping.bit(key,vendor,product,swapXY);
         if(value!=0){
             if(device!=null&&(event.getSource()&InputDevice.SOURCE_GAMEPAD)!=0)
                 view.navigationHint=vendor==0x057e&&product==0x2009?"上下:選択  左右:変更  A:決定  B:戻る":"上下:選択  左右:変更  B:決定  A:戻る";
-            if(mapOpen||menuOpen||view.browserItems!=null){if(down&&(event.getRepeatCount()==0||(value&240)!=0))navigate(value);keyButtons=0;}
+            if(itemsOpen||mapOpen||menuOpen||view.browserItems!=null){if(down&&(event.getRepeatCount()==0||(value&240)!=0))navigate(value);keyButtons=0;}
             else if(down)keyButtons|=value;else keyButtons&=~value;
             return true;
         }
@@ -482,13 +496,13 @@ public final class MainActivity extends Activity implements Choreographer.FrameC
             int previous=hatButtons;
             hatButtons=(x>((previous&16)!=0?.35f:.5f)?16:x< -((previous&32)!=0?.35f:.5f)?32:0)|
                 (y< -((previous&64)!=0?.35f:.5f)?64:y>((previous&128)!=0?.35f:.5f)?128:0);
-            if((mapOpen||menuOpen||view.browserItems!=null)&&hatButtons!=0&&(hatButtons!=previous||SystemClock.uptimeMillis()-lastAxisNavigation>180)){
+            if((itemsOpen||mapOpen||menuOpen||view.browserItems!=null)&&hatButtons!=0&&(hatButtons!=previous||SystemClock.uptimeMillis()-lastAxisNavigation>180)){
                 navigate(hatButtons);lastAxisNavigation=SystemClock.uptimeMillis();
             }
             boolean pressed=event.getAxisValue(MotionEvent.AXIS_LTRIGGER)>0.5||event.getAxisValue(MotionEvent.AXIS_BRAKE)>0.5;
             boolean mapPressed=event.getAxisValue(MotionEvent.AXIS_RTRIGGER)>.5||event.getAxisValue(MotionEvent.AXIS_GAS)>.5;
             if(mapPressed&&!mapTrigger)openMap();mapTrigger=mapPressed;
-            if(pressed&&!trigger&&!mapOpen&&!menuOpen)state(1,false);trigger=pressed;return true;
+            if(pressed&&!trigger&&!itemsOpen&&!mapOpen&&!menuOpen)state(1,false);trigger=pressed;return true;
         }
         return super.onGenericMotionEvent(event);
     }

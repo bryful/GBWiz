@@ -113,7 +113,9 @@ public final class UiTest extends ActivityInstrumentationTestCase2<MainActivity>
             float density=size[0]>1500||size[1]>1800?2.5f:1;
             ControllerLayout l=new ControllerLayout(size[0],size[1],density);
             List<int[]> boxes=new ArrayList<>();boxes.add(l.screen);boxes.addAll(l.buttons.values());
-            assertEquals(14,l.buttons.size());
+            assertEquals(15,l.buttons.size());
+            int[] map=l.buttons.get(13),items=l.buttons.get(14);
+            assertTrue("Item button must be below map",items[1]>=map[1]+map[3]);
             for(int[] b:boxes)assertTrue("Control outside safe area "+Arrays.toString(size)+Arrays.toString(b),b[0]>=0&&b[1]>=0&&b[2]>0&&b[3]>0&&b[0]+b[2]<=size[0]+1&&b[1]+b[3]<=size[1]+1);
             for(int i=0;i<boxes.size();i++)for(int j=i+1;j<boxes.size();j++){
                 int[] a=boxes.get(i),b=boxes.get(j);

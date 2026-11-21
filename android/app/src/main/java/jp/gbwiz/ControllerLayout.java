@@ -13,12 +13,13 @@ final class ControllerLayout {
         float w=width,h=height,g=8*density,small=Math.min(40*density,h*.075f);
         if(w<=h) {
             float bottom=Math.min(44*density,h*.09f),minimum=Math.min(w*.16f,44*density);
-            float sh=Math.max(1,Math.min(w*.9f,h-2*small-bottom-4*g-3*minimum));
+            float sh=Math.max(1,Math.min(w*.9f,h-3*small-bottom-5*g-3*minimum));
             float sw=sh/0.9f;
-            screen=new int[]{Math.round((w-sw)/2),Math.round(small+g),Math.round(sw),Math.round(sh)};
+            screen=new int[]{Math.round((w-sw)/2),Math.round(2*(small+g)),Math.round(sw),Math.round(sh)};
             put(13,w*.375f,0,w*.25f,small);
+            put(14,w*.375f,small+g,w*.25f,small);
             put(8,g,0,w*.25f,small); put(9,w-w*.25f-g,0,w*.25f,small);
-            float secondary=small+g+sh+g;
+            float secondary=2*(small+g)+sh+g;
             float utility=(w-4*g)/3;
             put(12,g,secondary,utility,small);
             put(10,2*g+utility,secondary,utility,small);
@@ -38,9 +39,11 @@ final class ControllerLayout {
             float bw=(side-3*g)/2;
             put(8,g,g,bw,small);put(9,2*g+bw,g,bw,small);
             put(13,g,small+3*g,bw,small);
+            put(14,g,2*small+4*g,bw,small);
             put(10,2*g+bw,small+3*g,bw,small);
-            float key=Math.min(Math.min(Math.min(side*.32f,94*density),h*.198f),(side-g)/3);
-            float dx=(side-3*key)/2,dy=Math.min(Math.max(2*small+4*g,h*.35f),h-g-3*key);
+            float controlTop=3*small+5*g;
+            float key=Math.min(Math.min(Math.min(Math.min(side*.32f,94*density),h*.198f),(side-g)/3),(h-g-controlTop)/3);
+            float dx=(side-3*key)/2,dy=Math.min(Math.max(controlTop,h*.35f),h-g-3*key);
             put(6,dx+key,dy,key,key);put(5,dx,dy+key,key,key);put(4,dx+2*key,dy+key,key,key);put(7,dx+key,dy+2*key,key,key);
             float diameter=Math.min(side*.41f,h*.21f),rs=side+sw,left=rs+side*.05f,right=rs+side*.52f,cluster=h*.34f;
             put(2,left,cluster+h*.05f,diameter,diameter);put(3,right,cluster,diameter,diameter);

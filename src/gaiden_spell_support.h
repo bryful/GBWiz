@@ -132,6 +132,14 @@ private:
         return true;
     }
 public:
+    bool replaceItemRecord(gambatte::GB& core,unsigned slot,const unsigned char* before,const unsigned char* after){
+        bool matched=true;
+        auto apply=[&](unsigned char* rec){
+            for(unsigned i=0;i<128;i++)if(before[i]!=after[i]&&rec[i]!=before[i])matched=false;
+            if(matched)for(unsigned i=0;i<128;i++)if(before[i]!=after[i])rec[i]=after[i];
+        };
+        return edit(core,slot,apply)&&matched;
+    }
     bool setCharacterField(gambatte::GB& core,unsigned slot,unsigned offset,unsigned value){
         return edit(core,slot,[offset,value](unsigned char* rec){rec[offset]=static_cast<unsigned char>(value);});
     }

@@ -14,6 +14,52 @@ int wmain(int argc,wchar_t** argv)try{
         require(map.supported(),"Unsupported profile");require(map.floors().size()==c.count,"Wrong floor count");require(!map.show(*core),"Boot accepted as dungeon");
         require(core->loadState(original.data(),original.size()),"Fixture rejected");require(map.show(*core),"Dungeon unavailable");
         auto id=identifyGame(rom).id;
+        if(id==GameId::Gaiden2||id==GameId::Gaiden3){
+            auto sram=static_cast<unsigned char*>(core->savedata_ptr());
+            unsigned base=id==GameId::Gaiden2?0xc9a:0x2000,size=c.count*32;
+            require(map.hasVisitedMap()&&core->savedata_size()>=base+size,"Visited data unavailable");
+            std::vector<unsigned char> backup(sram+base,sram+base+size);
+            std::fill(sram+base,sram+base+size,0);
+            for(unsigned i=0;i<c.count;i++)for(unsigned y:{0u,15u})for(unsigned x:{0u,7u,8u,15u}){
+                unsigned f=map.floors()[i],offset=base+i*32+(15-y)*2+x/8;
+                require(!map.visited(*core,f,x,y),"Empty visited bit set");
+                sram[offset]=0x80u>>(x&7);
+                require(map.visited(*core,f,x,y)&&!map.visited(*core,f,x^1,y),"Visited bit mismatch");
+                require(!map.visited(*core,map.floors()[(i+1)%c.count],x,y),"Visited floor leaked");
+                sram[offset]=0;
+            }
+            unsigned cx=0,cy=0;bool found=false;
+            for(unsigned y=0;y<16&&!found;y++)for(unsigned x=0;x<16&&!found;x++)if(map.cell(map.floor,x,y)!=0x55&&(x!=map.x||y!=map.y)){cx=x;cy=y;found=true;}
+            require(found,"No visited render cell");
+            unsigned pixel=(19+(15-cy)*7+4)*160+24+cx*7+3;
+            drawDungeonMap(map,*core,pixels);require(pixels[pixel]==0x17212c,"Unvisited render mismatch");
+            unsigned index=id==GameId::Gaiden2&&(map.floor&128)?11:map.floor-1;
+            sram[base+index*32+(15-cy)*2+cx/8]=0x80u>>(cx&7);
+            drawDungeonMap(map,*core,pixels);require(pixels[pixel]==0x456b80,"Visited render mismatch");
+            std::copy(backup.begin(),backup.end(),sram+base);
+        }else{
+            auto ram=static_cast<unsigned char*>(core->rambank0_ptr());unsigned base=0x7480,size=c.count*32;
+            std::vector<unsigned char> backup(ram+base,ram+base+size);
+            std::fill(ram+base,ram+base+size,0);
+            require(map.hasVisitedMap(),"Color visited map unavailable");
+            for(unsigned f:map.floors())for(unsigned y:{0u,15u})for(unsigned x:{0u,7u,8u,15u}){
+                unsigned offset=base+(f-1)*32+y*2+x/8;
+                require(!map.visited(*core,f,x,y),"Color empty visited bit set");
+                ram[offset]=1u<<(x&7);
+                require(map.visited(*core,f,x,y)&&!map.visited(*core,f,x^1,y),"Color visited bit mismatch");
+                require(!map.visited(*core,f==1?2:1,x,y),"Color visited floor leaked");
+                ram[offset]=0;
+            }
+            require(!map.visited(*core,0,0,0)&&!map.visited(*core,1,16,0)&&!map.visited(*core,1,0,16),"Color invalid coordinate accepted");
+            unsigned cx=0,cy=0;bool found=false;
+            for(unsigned y=0;y<16&&!found;y++)for(unsigned x=0;x<16&&!found;x++)if(map.cell(map.floor,x,y)!=0x55&&(x!=map.x||y!=map.y)){cx=x;cy=y;found=true;}
+            require(found,"No color visited render cell");
+            unsigned pixel=(19+(15-cy)*7+4)*160+24+cx*7+3;
+            drawDungeonMap(map,*core,pixels);require(pixels[pixel]==0x17212c,"Color unvisited render mismatch");
+            ram[base+(map.floor-1)*32+cy*2+cx/8]=1u<<(cx&7);
+            drawDungeonMap(map,*core,pixels);require(pixels[pixel]==0x456b80,"Color visited render mismatch");
+            std::copy(backup.begin(),backup.end(),ram+base);
+        }
         auto revision=rom;revision[id==GameId::Gaiden2?0xc08d:id==GameId::Gaiden3?0xc10d:0x1357]=0;
         DungeonMap unknown;unknown.attach(revision);require(!unknown.supported(),"Unknown reload revision accepted");
         const char* battle=id==GameId::Gaiden2?"gaiden2/encounter/core.bin":id==GameId::Gaiden3?"gaiden3/encounter/core.bin":id==GameId::Wizardry2?"wiza2/encounter/core.bin":nullptr;

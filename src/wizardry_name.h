@@ -6,7 +6,7 @@
 // GBC Wizardry I/II/III: registration marker, byte length, eight glyphs.
 // The four native naming keyboards share this encoding. Kana voicing is
 // stored as a precomposed glyph, not a following dakuten byte.
-inline std::string wizardryCharacterName(const unsigned char* record){
+inline std::string wizardryCharacterName(const unsigned char* record,unsigned maximum=8){
     static constexpr std::u32string_view glyphs=
         U"�ぇえぉおかがきぎくぐけげこごさ" // 00
         U"ざしじすずせぜそぞただちぢっつづ" // 10
@@ -26,7 +26,7 @@ inline std::string wizardryCharacterName(const unsigned char* record){
         U"ヤュユョヨラリルレロワヲンヴ゛゜"; // F0
     static_assert(glyphs.size()==256,"Complete GBC Wizardry glyph table required");
     std::string result;
-    for(unsigned i=0;i<std::min(unsigned(record[1]),8u);i++){
+    for(unsigned i=0;i<std::min(unsigned(record[1]),maximum);i++){
         char32_t c=glyphs[record[2+i]];
         if(c<128)result.push_back(static_cast<char>(c));
         else if(c<2048){result.push_back(static_cast<char>(0xc0|(c>>6)));result.push_back(static_cast<char>(0x80|(c&63)));}

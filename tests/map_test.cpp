@@ -8,6 +8,30 @@ int wmain(int argc,wchar_t** argv)try{
     require(argc==3,"ROM and build root required");auto rom=read(argv[1]);fs::path root=argv[2];Input input;
     auto core=loadCoreBytes(rom,&input);DungeonMap map;map.attach(rom);require(map.supported(),"Profile rejected");
     std::array<gambatte::video_pixel_t,160*144> pixels{};std::array<gambatte::uint_least32_t,40000> audio{};
+    // Exercise both regions and byte/row/floor boundaries without changing fixtures.
+    auto sram=static_cast<unsigned char*>(core->savedata_ptr());
+    require(map.hasVisitedMap()&&core->savedata_size()>=0xe05,"Visited map unavailable");
+    std::vector<unsigned char> savedVisits(sram+0xc85,sram+0xe05);
+    std::fill(sram+0xc85,sram+0xe05,0);
+    for(unsigned f:{1u,6u,129u,134u})for(unsigned y:{0u,15u})for(unsigned x:{0u,7u,8u,15u}){
+        unsigned offset=((f&128)?0xd45:0xc85)+((f&127)-1)*32+(15-y)*2+x/8;
+        require(!map.visited(*core,f,x,y),"Empty cell marked visited");
+        sram[offset]=0x80u>>(x&7);
+        require(map.visited(*core,f,x,y),"Visited coordinate mismatch");
+        require(!map.visited(*core,f,x^1,y),"Adjacent bit leaked");
+        require(!map.visited(*core,f^128,x,y),"Other region leaked");
+        sram[offset]=0;
+    }
+    require(!map.visited(*core,0,0,0)&&!map.visited(*core,1,16,0)&&!map.visited(*core,1,0,16),"Invalid visited coordinate accepted");
+    map.floor=1;map.x=15;map.y=0;
+    unsigned cx=0,cy=0;bool foundCell=false;
+    for(unsigned y=0;y<16&&!foundCell;y++)for(unsigned x=0;x<16&&!foundCell;x++)if(map.cell(1,x,y)!=0x55&&(x!=map.x||y!=map.y)){cx=x;cy=y;foundCell=true;}
+    require(foundCell,"No floor cell for rendering");
+    unsigned pixel=(19+(15-cy)*7+4)*160+24+cx*7+3;
+    drawDungeonMap(map,*core,pixels);require(pixels[pixel]==0x17212c,"Unvisited floor color mismatch");
+    unsigned offset=0xc85+(15-cy)*2+cx/8;sram[offset]=0x80u>>(cx&7);
+    drawDungeonMap(map,*core,pixels);require(pixels[pixel]==0x456b80,"Visited floor color mismatch");
+    std::copy(savedVisits.begin(),savedVisits.end(),sram+0xc85);
     for(auto path:{"bonus/city/core.bin","rewards/before-win/core.bin"}){auto state=read(root/path);require(core->loadState(state.data(),state.size()),"Fixture rejected");require(!map.show(*core),"Non-dungeon accepted");}
     auto camp=read(root/"spells/camp/core.bin");require(core->loadState(camp.data(),camp.size()),"Camp fixture rejected");require(map.show(*core),"Camp unavailable");
     map.stage=2;map.floor=2;require(map.move(*core,[]{return true;}),"Camp relocation failed");

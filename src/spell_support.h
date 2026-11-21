@@ -37,11 +37,13 @@ class SpellSupport {
     static unsigned checksum(const unsigned char* record){
         unsigned result=0;for(unsigned i=0;i<127;i++)result+=record[i]|(unsigned(record[i+1])<<8);return result&65535;
     }
-    static std::string name(const unsigned char* bytes){
+public:
+    static std::string name(const unsigned char* bytes,unsigned length=8){
         std::u32string text;
-        for(unsigned i=0;i<8&&bytes[i];i++){
+        for(unsigned i=0;i<length&&bytes[i];i++){
             unsigned c=bytes[i];char32_t glyph=U'?';
-            if(c>=0x20&&c<=0x7e)glyph=c;
+            if(c==0xb0)glyph=U'ー';
+            else if(c>=0x20&&c<=0x7e)glyph=c;
             else if(c>=0x91&&c<=0x9f)glyph=U"あいうえおかきくけこさしすせそ"[c-0x91];
             else if(c>=0xe0&&c<=0xee)glyph=U"たちつてとなにぬねのはひふへほ"[c-0xe0];
             else if(c>=0xef&&c<=0xf6)glyph=U"まみむめもやゆよ"[c-0xef];
@@ -59,6 +61,7 @@ class SpellSupport {
         for(char32_t c:text){if(c<128)result.push_back(char(c));else if(c<2048){result.push_back(char(0xc0|(c>>6)));result.push_back(char(0x80|(c&63)));}else{result.push_back(char(0xe0|(c>>12)));result.push_back(char(0x80|((c>>6)&63)));result.push_back(char(0x80|(c&63)));}}
         return result;
     }
+private:
     static bool recognizesColor(const std::vector<char>& rom){
         const auto* p=colorProfile(rom);if(!p||rom.size()<0x24000)return false;
         auto match=[&](size_t at,std::initializer_list<unsigned char> bytes){return std::equal(bytes.begin(),bytes.end(),reinterpret_cast<const unsigned char*>(rom.data()+at));};
@@ -354,6 +357,18 @@ private:
         return true;
     }
 public:
+    // Commit a verified native record through the same workspace, battery,
+    // mirror and checksum path used by character support.
+    bool replaceItemRecord(gambatte::GB& core,unsigned slot,const unsigned char* before,const unsigned char* after){
+        if(!supported_)return false;
+        if(extra_.supported())return extra_.replaceItemRecord(core,slot,before,after);
+        bool matched=true;
+        auto apply=[&](unsigned char* rec){
+            for(unsigned i=0;i<(color_?110u:128u);i++)if(before[i]!=after[i]&&rec[i]!=before[i])matched=false;
+            if(matched)for(unsigned i=0;i<(color_?110u:128u);i++)if(before[i]!=after[i])rec[i]=after[i];
+        };
+        bool ok=color_?editColor(core,slot,apply):edit(core,slot,apply);return ok&&matched;
+    }
     bool setCharacterTrait(gambatte::GB& core,unsigned slot,CharacterTrait trait,unsigned value){
         if(value>=characterTraitCount(trait))return false;
         if(extra_.supported())return extra_.setCharacterField(core,slot,traitOffset(trait),value);
