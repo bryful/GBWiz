@@ -1,5 +1,9 @@
 # GBWiz
 
+** アプリを統合して一つにまとめました。今後の開発は[https://github.com/bryful/WizPlayer](https://github.com/bryful/WizPlayer)で行います。**
+<br>
+
+
 GB / GBC対応のWindowsプレビュー版。既存のGambatte C++コアを使用します。
 Android開発版も追加しました。ビルド・端末操作は[Android説明書](android/README.md)を参照してください。
 GB版外伝1〜3は起動・リセット時のロゴを自動スキップします。[ゲーム別対応状況](docs/game-support.md)を参照してください。
@@ -36,13 +40,13 @@ GB / GBC判定はROMヘッダーで行います。拡張子やハッシュには
 
 ## 現在の操作
 
-| 操作 | キー |
-|---|---|
-| 十字キー | 矢印 |
-| A / B | X / Z |
-| Start / Select | Enter / 右Shift |
-| スロット1保存 / 復元 | F5 / F8 |
-| 機能メニュー / 閉じる | F1 または Esc |
+| 操作                  | キー            |
+| --------------------- | --------------- |
+| 十字キー              | 矢印            |
+| A / B                 | X / Z           |
+| Start / Select        | Enter / 右Shift |
+| スロット1保存 / 復元  | F5 / F8         |
+| 機能メニュー / 閉じる | F1 または Esc   |
 
 メニューでは上下で項目、左右でスロット（1〜5）とAB・XY入れ替えを変更し、Enterで決定します。
 「ROM選択」から起動中に別のGB / GBC ROMへ切り替えできます。
